@@ -11,6 +11,12 @@ réseaux, VLAN, découverte ARP du réseau local et cartographie logique.
 
 ## Fonctionnalités disponibles
 
+- **Cartographie logique** : vue globale (une carte par site avec ses réseaux et compteurs)
+  et vue d'un site, où les équipements sont regroupés par réseau ou par VLAN. Zoom à la
+  molette, déplacement à la souris, filtre par type, double-clic pour ouvrir la fiche.
+  Seules les relations enregistrées sont représentées : aucun câblage physique n'est inventé.
+  Un équipement présent dans plusieurs réseaux (routeur…) apparaît dans chacun, marqué « ⇄ ».
+
 - **Inventaire** : équipements (type, statut, constructeur, modèle, n° de série, site,
   emplacement) avec une ou plusieurs interfaces réseau (IP, MAC, réseau, VLAN).
   Filtres par site, réseau, VLAN, type et statut ; fiche détaillée par équipement.

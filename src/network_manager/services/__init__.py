@@ -6,6 +6,7 @@ import sqlite3
 from dataclasses import dataclass
 
 from network_manager.services.equipment_service import EquipmentService
+from network_manager.services.mapping_service import MappingService
 from network_manager.services.network_service import NetworkService
 from network_manager.services.site_service import SiteService
 from network_manager.services.vlan_service import VlanService
@@ -19,7 +20,9 @@ class Services:
     vlans: VlanService
     networks: NetworkService
     equipment: EquipmentService
+    mapping: MappingService
 
     @classmethod
     def create(cls, conn: sqlite3.Connection) -> "Services":
-        return cls(SiteService(conn), VlanService(conn), NetworkService(conn), EquipmentService(conn))
+        return cls(SiteService(conn), VlanService(conn), NetworkService(conn), EquipmentService(conn),
+                   MappingService(conn))

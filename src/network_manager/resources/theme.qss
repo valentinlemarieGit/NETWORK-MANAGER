@@ -172,6 +172,23 @@ QPushButton:disabled {
     background: #1d4ed8;
 }
 
+#segment {
+    padding: 6px 12px;
+}
+
+#segment:checked {
+    background: @ACCENT_SOFT;
+    border-color: @ACCENT;
+    color: @ACCENT;
+    font-weight: 600;
+}
+
+#iconButton {
+    min-width: 28px;
+    padding: 4px 8px;
+    font-weight: 600;
+}
+
 #dangerButton {
     color: #b91c1c;
 }

@@ -20,6 +20,7 @@ from network_manager.services import Services
 from network_manager.ui import icons, theme
 from network_manager.ui.navigation import NAV_ITEMS, NavItem
 from network_manager.ui.pages.inventory_page import InventoryPage
+from network_manager.ui.pages.mapping_page import MappingPage
 from network_manager.ui.pages.networks_page import NetworksPage
 from network_manager.ui.pages.placeholder_page import PlaceholderPage
 from network_manager.ui.pages.sites_page import SitesPage
@@ -79,6 +80,8 @@ class MainWindow(QMainWindow):
             "networks": NetworksPage,
             "vlans": VlansPage,
         }
+        if item.key == "mapping":
+            return MappingPage(self._services)
         page_class = page_classes.get(item.key)
         if page_class is None:
             return PlaceholderPage(item)
