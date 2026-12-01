@@ -235,6 +235,28 @@ QHeaderView::section {
     font-weight: 600;
 }
 
+/* ---------- Onglets ---------- */
+QTabWidget::pane {
+    background: @SURFACE;
+    border: 1px solid @BORDER;
+    border-radius: 10px;
+    top: -1px;
+}
+
+QTabBar::tab {
+    background: transparent;
+    color: @TEXT_MUTED;
+    padding: 8px 16px;
+    border: none;
+    border-bottom: 2px solid transparent;
+}
+
+QTabBar::tab:selected {
+    color: @ACCENT;
+    border-bottom: 2px solid @ACCENT;
+    font-weight: 600;
+}
+
 QStatusBar {
     background: @SURFACE;
     border-top: 1px solid @BORDER;

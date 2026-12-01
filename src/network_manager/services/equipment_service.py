@@ -8,8 +8,17 @@ from dataclasses import dataclass
 
 from network_manager.domain import ip, mac
 from network_manager.domain.errors import NotFoundError, ValidationError
-from network_manager.domain.models import Equipment, EquipmentStatus, EquipmentType, Network, NetworkInterface
+from network_manager.domain.models import (
+    ChangeSource,
+    Equipment,
+    EquipmentStatus,
+    EquipmentType,
+    HistoryEntry,
+    Network,
+    NetworkInterface,
+)
 from network_manager.repositories.equipment_repository import EquipmentFilter, EquipmentRepository
+from network_manager.repositories.history_repository import HistoryRepository
 from network_manager.repositories.interface_repository import InterfaceRepository
 from network_manager.repositories.network_repository import NetworkRepository
 from network_manager.repositories.site_repository import SiteRepository
@@ -19,6 +28,36 @@ from network_manager.services import text
 log = logging.getLogger(__name__)
 
 DEFAULT_INTERFACE_NAME = "Principale"
+
+
+def _equipment_values(e: Equipment, site_name: str | None) -> dict[str, str | None]:
+    """Valeurs lisibles des champs suivis par l'historique (libellé -> valeur affichée)."""
+    return {
+        "Nom": e.name,
+        "Type": e.type.label,
+        "Statut": e.status.label,
+        "Constructeur": e.manufacturer,
+        "Modèle": e.model,
+        "N° de série": e.serial_number,
+        "Site": site_name,
+        "Emplacement": e.location,
+        "Description": e.description,
+        "Commentaires": e.comments,
+    }
+
+
+def _interface_values(i: NetworkInterface) -> dict[str, str | None]:
+    return {
+        "nom": i.name,
+        "adresse IP": i.ip_address,
+        "adresse MAC": i.mac_address,
+        "réseau": i.network_cidr,
+        "VLAN": str(i.vlan_number) if i.vlan_number is not None else None,
+    }
+
+
+def _interface_summary(i: NetworkInterface) -> str:
+    return f"{i.ip_address or 'sans IP'} · {i.mac_address or 'sans MAC'}"
 
 
 def _to_enum(enum_class, value):
@@ -68,6 +107,7 @@ class EquipmentService:
         self._networks = NetworkRepository(conn)
         self._sites = SiteRepository(conn)
         self._vlans = VlanRepository(conn)
+        self._history = HistoryRepository(conn)
 
     # ------------------------------------------------------------------ lecture
 
@@ -110,7 +150,8 @@ class EquipmentService:
 
     # ------------------------------------------------------------------ équipements
 
-    def create(self, data: EquipmentInput, primary: InterfaceInput | None = None) -> Equipment:
+    def create(self, data: EquipmentInput, primary: InterfaceInput | None = None,
+               source: ChangeSource = ChangeSource.MANUAL) -> Equipment:
         """Crée l'équipement et, si elle est renseignée, son interface principale,
         dans UNE transaction : soit tout est enregistré, soit rien."""
         # On valide l'équipement ET l'interface avant de signaler les erreurs : l'utilisateur
@@ -131,21 +172,32 @@ class EquipmentService:
 
         with self._conn:
             equipment_id = self._equipment.insert(equipment)
+            self._history.insert(equipment_id, "Équipement", None, "créé", source)
             if interface is not None:
                 interface.equipment_id = equipment_id
                 interface.is_primary = True
-                self._interfaces.insert(interface)
+                interface_id = self._interfaces.insert(interface)
+                self._log_interface_added(self._interfaces.get(interface_id), source)
         log.info("Équipement créé : %s", equipment.name)
         return self.get(equipment_id)
 
-    def update(self, equipment_id: int, data: EquipmentInput) -> Equipment:
+    def update(self, equipment_id: int, data: EquipmentInput,
+               source: ChangeSource = ChangeSource.MANUAL) -> Equipment:
         current = self.get(equipment_id)
         equipment = self._validate_equipment(data, current=current)
         equipment.id = equipment_id
+        new_site = self._sites.get(equipment.site_id) if equipment.site_id is not None else None
         with self._conn:
             self._equipment.update(equipment)
+            self._log_changes(equipment_id, "",
+                              _equipment_values(current, current.site_name),
+                              _equipment_values(equipment, new_site.name if new_site else None), source)
         log.info("Équipement modifié : %s", equipment.name)
         return self.get(equipment_id)
+
+    def history(self, equipment_id: int) -> list[HistoryEntry]:
+        """Journal automatique des modifications, du plus récent au plus ancien."""
+        return self._history.list_for_equipment(equipment_id)
 
     def delete(self, equipment_id: int) -> None:
         equipment = self.get(equipment_id)
@@ -155,7 +207,8 @@ class EquipmentService:
 
     # ------------------------------------------------------------------ interfaces
 
-    def add_interface(self, equipment_id: int, data: InterfaceInput) -> NetworkInterface:
+    def add_interface(self, equipment_id: int, data: InterfaceInput,
+                      source: ChangeSource = ChangeSource.MANUAL) -> NetworkInterface:
         equipment = self.get(equipment_id)
         interface = self._validate_interface(data, equipment.site_id, current=None)
         interface.equipment_id = equipment_id
@@ -165,9 +218,11 @@ class EquipmentService:
             if interface.is_primary:
                 self._interfaces.clear_primary(equipment_id)
             interface_id = self._interfaces.insert(interface)
+            self._log_interface_added(self._interfaces.get(interface_id), source)
         return self.get_interface(interface_id)
 
-    def update_interface(self, interface_id: int, data: InterfaceInput) -> NetworkInterface:
+    def update_interface(self, interface_id: int, data: InterfaceInput,
+                         source: ChangeSource = ChangeSource.MANUAL) -> NetworkInterface:
         current = self.get_interface(interface_id)
         equipment = self.get(current.equipment_id)
         if current.is_primary and not data.is_primary:
@@ -180,23 +235,48 @@ class EquipmentService:
             if interface.is_primary and not current.is_primary:
                 self._interfaces.clear_primary(current.equipment_id)
             self._interfaces.update(interface)
+            # Relecture DANS la transaction : on obtient le réseau et le VLAN recalculés.
+            updated = self._interfaces.get(interface_id)
+            self._log_changes(current.equipment_id, f"Interface {current.name} : ",
+                              _interface_values(current), _interface_values(updated), source)
+            if interface.is_primary and not current.is_primary:
+                self._history.insert(current.equipment_id, "Interface principale", None, updated.name, source)
         return self.get_interface(interface_id)
 
-    def set_primary_interface(self, interface_id: int) -> None:
+    def set_primary_interface(self, interface_id: int, source: ChangeSource = ChangeSource.MANUAL) -> None:
         interface = self.get_interface(interface_id)
+        previous = self.get(interface.equipment_id).primary_interface
         with self._conn:
             self._interfaces.clear_primary(interface.equipment_id)
             self._interfaces.set_primary(interface_id)
+            self._history.insert(interface.equipment_id, "Interface principale",
+                                 previous.name if previous else None, interface.name, source)
 
-    def delete_interface(self, interface_id: int) -> None:
+    def delete_interface(self, interface_id: int, source: ChangeSource = ChangeSource.MANUAL) -> None:
         interface = self.get_interface(interface_id)
         with self._conn:
             self._interfaces.delete(interface_id)
+            self._history.insert(interface.equipment_id, f"Interface {interface.name}",
+                                 _interface_summary(interface), "supprimée", source)
             if interface.is_primary:
                 # On promeut une autre interface pour que l'équipement en garde une principale.
                 remaining = self._interfaces.list_for_equipment(interface.equipment_id)
                 if remaining:
                     self._interfaces.set_primary(remaining[0].id)
+
+    # ------------------------------------------------------------------ historique
+
+    def _log_changes(self, equipment_id: int, prefix: str, before: dict[str, str | None],
+                     after: dict[str, str | None], source: ChangeSource) -> None:
+        """Une ligne d'historique par champ dont la valeur a réellement changé."""
+        for field, old_value in before.items():
+            new_value = after[field]
+            if (old_value or None) != (new_value or None):
+                self._history.insert(equipment_id, prefix + field, old_value, new_value, source)
+
+    def _log_interface_added(self, interface: NetworkInterface, source: ChangeSource) -> None:
+        self._history.insert(interface.equipment_id, f"Interface {interface.name}", None,
+                             f"ajoutée ({_interface_summary(interface)})", source)
 
     # ------------------------------------------------------------------ validation
 

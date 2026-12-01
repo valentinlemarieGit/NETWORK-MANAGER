@@ -17,7 +17,14 @@ from network_manager.discovery import oui
 from network_manager.discovery.arp import ArpReply
 from network_manager.domain import mac
 from network_manager.domain.errors import ConflictError, NotFoundError
-from network_manager.domain.models import Equipment, EquipmentStatus, EquipmentType, MatchStatus, Scan
+from network_manager.domain.models import (
+    ChangeSource,
+    Equipment,
+    EquipmentStatus,
+    EquipmentType,
+    MatchStatus,
+    Scan,
+)
 from network_manager.repositories.equipment_repository import EquipmentRepository
 from network_manager.repositories.interface_repository import InterfaceRepository
 from network_manager.repositories.scan_repository import ScanRepository, StoredResult
@@ -222,6 +229,7 @@ class DiscoveryService:
                            manufacturer=vendor,
                            comments=f"Importé depuis la découverte réseau ({row.detected_at})"),
             InterfaceInput(ip_address=row.ip_address, mac_address=row.mac_address),
+            source=ChangeSource.DISCOVERY,
         )
         self._finish_import(row, equipment.id)
         return equipment
@@ -234,7 +242,7 @@ class DiscoveryService:
         self._equipment_service.update_interface(interface.id, InterfaceInput(
             name=interface.name, ip_address=row.ip_address, mac_address=interface.mac_address or "",
             is_primary=interface.is_primary,
-        ))
+        ), source=ChangeSource.DISCOVERY)
         self._finish_import(row, interface.equipment_id)
 
     def complete_mac(self, row: DiscoveryRow) -> None:
@@ -244,7 +252,7 @@ class DiscoveryService:
         self._equipment_service.update_interface(interface.id, InterfaceInput(
             name=interface.name, ip_address=interface.ip_address or "", mac_address=row.mac_address,
             network_id=interface.network_id, vlan_id=interface.vlan_id, is_primary=interface.is_primary,
-        ))
+        ), source=ChangeSource.DISCOVERY)
         self._finish_import(row, interface.equipment_id)
 
     def _require(self, row: DiscoveryRow, status: MatchStatus) -> None:

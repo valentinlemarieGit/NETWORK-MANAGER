@@ -132,6 +132,93 @@ _STATUS_LABELS = {
 }
 
 
+class InterventionType(StrEnum):
+    REPLACEMENT = "REPLACEMENT"
+    IP_CHANGE = "IP_CHANGE"
+    VLAN_CHANGE = "VLAN_CHANGE"
+    INCIDENT = "INCIDENT"
+    MAINTENANCE = "MAINTENANCE"
+    INSTALLATION = "INSTALLATION"
+    CONFIGURATION = "CONFIGURATION"
+    OTHER = "OTHER"
+
+    @property
+    def label(self) -> str:
+        return _INTERVENTION_LABELS[self]
+
+
+_INTERVENTION_LABELS = {
+    InterventionType.REPLACEMENT: "Remplacement d'équipement",
+    InterventionType.IP_CHANGE: "Changement d'adresse IP",
+    InterventionType.VLAN_CHANGE: "Modification de VLAN",
+    InterventionType.INCIDENT: "Incident réseau",
+    InterventionType.MAINTENANCE: "Maintenance",
+    InterventionType.INSTALLATION: "Installation",
+    InterventionType.CONFIGURATION: "Configuration",
+    InterventionType.OTHER: "Autre",
+}
+
+
+class InterventionResult(StrEnum):
+    SUCCESS = "SUCCESS"
+    PARTIAL = "PARTIAL"
+    FAILURE = "FAILURE"
+    PENDING = "PENDING"
+
+    @property
+    def label(self) -> str:
+        return _RESULT_LABELS[self]
+
+
+_RESULT_LABELS = {
+    InterventionResult.SUCCESS: "Réussie",
+    InterventionResult.PARTIAL: "Partielle",
+    InterventionResult.FAILURE: "Échec",
+    InterventionResult.PENDING: "En cours / planifiée",
+}
+
+
+class ChangeSource(StrEnum):
+    """Origine d'une modification enregistrée dans l'historique."""
+
+    MANUAL = "MANUAL"
+    DISCOVERY = "DISCOVERY"
+    IMPORT = "IMPORT"
+
+    @property
+    def label(self) -> str:
+        return {"MANUAL": "Saisie manuelle", "DISCOVERY": "Découverte réseau", "IMPORT": "Import CSV"}[self.value]
+
+
+@dataclass
+class Intervention:
+    id: int | None
+    equipment_id: int
+    performed_on: str
+    """Date au format AAAA-MM-JJ."""
+    type: InterventionType
+    description: str
+    result: InterventionResult
+    technician: str | None = None
+    comments: str | None = None
+    created_at: str | None = None
+    updated_at: str | None = None
+    equipment_name: str | None = None
+    equipment_type: EquipmentType | None = None
+    site_name: str | None = None
+
+
+@dataclass
+class HistoryEntry:
+    id: int | None
+    equipment_id: int
+    changed_at: str
+    field: str
+    old_value: str | None
+    new_value: str | None
+    source: ChangeSource
+
+
 class MatchStatus(StrEnum):
     """Résultat du rapprochement entre un appareil détecté et l'inventaire."""
 

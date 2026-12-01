@@ -16,6 +16,7 @@ from PySide6.QtWidgets import (
     QMessageBox,
     QPushButton,
     QTableView,
+    QTabWidget,
     QVBoxLayout,
     QWidget,
 )
@@ -25,7 +26,9 @@ from network_manager.domain.models import Equipment, NetworkInterface
 from network_manager.services import Services
 from network_manager.ui import icons, theme
 from network_manager.ui.dialogs.equipment_dialog import EquipmentDialog
+from network_manager.services.intervention_service import TimelineEntry
 from network_manager.ui.dialogs.interface_dialog import InterfaceDialog
+from network_manager.ui.dialogs.intervention_dialog import InterventionDialog
 from network_manager.ui.equipment_style import TYPE_ICONS, status_color
 from network_manager.ui.formatting import format_datetime
 from network_manager.ui.widgets.table_model import Column, ObjectTableModel
@@ -47,7 +50,7 @@ class EquipmentSheet(QDialog):
         self._equipment_id = equipment_id
         self.equipment: Equipment | None = None
         self.changed = False
-        self.setMinimumSize(900, 620)
+        self.setMinimumSize(960, 660)
 
         # ---- en-tête : icône, nom, type et site, statut, bouton Modifier
         self.type_icon = QLabel()
@@ -115,7 +118,9 @@ class EquipmentSheet(QDialog):
         self.primary_button.clicked.connect(self.make_primary)
         self.delete_interface_button.clicked.connect(self.delete_interface)
 
-        interfaces, interfaces_layout = _card("Interfaces réseau")
+        interfaces = QWidget()
+        interfaces_layout = QVBoxLayout(interfaces)
+        interfaces_layout.setContentsMargins(12, 12, 12, 12)
         interface_buttons = QHBoxLayout()
         interface_buttons.addStretch()
         for button in (self.primary_button, self.add_interface_button, self.edit_interface_button,
@@ -123,6 +128,50 @@ class EquipmentSheet(QDialog):
             interface_buttons.addWidget(button)
         interfaces_layout.addLayout(interface_buttons)
         interfaces_layout.addWidget(self.interfaces_table)
+
+        # ---- historique : interventions (humaines) + modifications (automatiques)
+        self.timeline_model = ObjectTableModel([
+            Column("Date", lambda t: format_datetime(t.moment) if "T" in t.moment else
+                   f"{t.moment[8:10]}/{t.moment[5:7]}/{t.moment[:4]}", sort_key=lambda t: t.moment),
+            Column("", lambda t: "Intervention" if t.kind == "intervention" else "Modification", bold=True,
+                   color=lambda t: theme.ACCENT if t.kind == "intervention" else theme.TEXT_MUTED),
+            Column("Événement", lambda t: t.title),
+            Column("Détail", lambda t: t.detail.replace("\n", " · ")),
+            Column("Origine", lambda t: t.origin),
+        ], self)
+        self.timeline_table = QTableView()
+        self.timeline_table.setModel(self.timeline_model)
+        self.timeline_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        self.timeline_table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
+        self.timeline_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self.timeline_table.setShowGrid(False)
+        self.timeline_table.verticalHeader().hide()
+        self.timeline_table.horizontalHeader().setStretchLastSection(True)
+        self.timeline_table.doubleClicked.connect(self.edit_intervention)
+        self.timeline_table.selectionModel().selectionChanged.connect(self._update_timeline_buttons)
+
+        self.add_intervention_button = QPushButton("Nouvelle intervention", objectName="primaryButton")
+        self.edit_intervention_button = QPushButton("Modifier")
+        self.delete_intervention_button = QPushButton("Supprimer", objectName="dangerButton")
+        self.add_intervention_button.clicked.connect(self.add_intervention)
+        self.edit_intervention_button.clicked.connect(self.edit_intervention)
+        self.delete_intervention_button.clicked.connect(self.delete_intervention)
+
+        history = QWidget()
+        history_layout = QVBoxLayout(history)
+        history_layout.setContentsMargins(12, 12, 12, 12)
+        history_buttons = QHBoxLayout()
+        history_buttons.addWidget(QLabel("Interventions saisies et modifications enregistrées automatiquement.",
+                                         objectName="muted"))
+        history_buttons.addStretch()
+        for button in (self.add_intervention_button, self.edit_intervention_button, self.delete_intervention_button):
+            history_buttons.addWidget(button)
+        history_layout.addLayout(history_buttons)
+        history_layout.addWidget(self.timeline_table)
+
+        self.tabs = QTabWidget()
+        self.tabs.addTab(interfaces, "Interfaces réseau")
+        self.tabs.addTab(history, "Historique")
 
         # ---- description et commentaires
         notes, notes_layout = _card("Description et commentaires")
@@ -142,7 +191,7 @@ class EquipmentSheet(QDialog):
         layout.setSpacing(12)
         layout.addLayout(header)
         layout.addLayout(info_row)
-        layout.addWidget(interfaces, stretch=1)
+        layout.addWidget(self.tabs, stretch=1)
         layout.addWidget(notes)
         layout.addLayout(footer)
 
@@ -186,6 +235,14 @@ class EquipmentSheet(QDialog):
 
         self.interfaces_model.set_rows(e.interfaces)
         self.interfaces_table.resizeColumnsToContents()
+        timeline = self._services.interventions.timeline(e.id)
+        self.timeline_model.set_rows(timeline)
+        self.timeline_table.resizeColumnsToContents()
+        interventions = sum(1 for t in timeline if t.kind == "intervention")
+        self.tabs.setTabText(0, f"Interfaces réseau ({len(e.interfaces)})")
+        self.tabs.setTabText(1, f"Historique ({interventions} intervention(s), "
+                                f"{len(timeline) - interventions} modification(s))")
+        self._update_timeline_buttons()
         notes = [text for text in (e.description, e.comments) if text]
         self.notes.setText("\n\n".join(notes) if notes else "Aucune description ni commentaire.")
         self._update_interface_buttons()
@@ -242,6 +299,37 @@ class EquipmentSheet(QDialog):
             return
         self.changed = True
         self.reload()
+
+    def selected_timeline_entry(self) -> TimelineEntry | None:
+        rows = self.timeline_table.selectionModel().selectedRows()
+        return self.timeline_model.row_object(rows[0].row()) if rows else None
+
+    def _update_timeline_buttons(self, *args) -> None:
+        entry = self.selected_timeline_entry()
+        is_intervention = entry is not None and entry.intervention_id is not None
+        self.edit_intervention_button.setEnabled(is_intervention)
+        self.delete_intervention_button.setEnabled(is_intervention)
+
+    def add_intervention(self) -> None:
+        dialog = InterventionDialog(self._services, equipment_id=self._equipment_id, parent=self)
+        if dialog.exec() == QDialog.DialogCode.Accepted:
+            self.reload()
+
+    def edit_intervention(self, *args) -> None:
+        entry = self.selected_timeline_entry()
+        if entry is None or entry.intervention_id is None:
+            return  # les modifications automatiques ne se modifient pas : c'est un journal
+        intervention = self._services.interventions.get(entry.intervention_id)
+        if InterventionDialog(self._services, intervention, parent=self).exec() == QDialog.DialogCode.Accepted:
+            self.reload()
+
+    def delete_intervention(self) -> None:
+        entry = self.selected_timeline_entry()
+        if entry is None or entry.intervention_id is None:
+            return
+        if self.confirm(f"Supprimer l'intervention « {entry.title} » ?"):
+            self._services.interventions.delete(entry.intervention_id)
+            self.reload()
 
     def confirm(self, text: str) -> bool:
         box = QMessageBox(self)

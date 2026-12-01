@@ -7,9 +7,17 @@ réseaux, VLAN, découverte ARP du réseau local et cartographie logique.
 - Les données restent dans un seul fichier SQLite sur votre disque.
 - Fonctionne sans connexion Internet.
 
-> Projet en cours de développement — phase 7 terminée : tableau de bord.
+> Projet en cours de développement — phase 8 terminée : suivi des interventions.
 
 ## Fonctionnalités disponibles
+
+- **Interventions** : remplacement, changement d'IP, modification de VLAN, incident,
+  maintenance… avec date, technicien (autocomplétion), résultat et commentaires.
+  Liste filtrable par site, type et résultat.
+- **Historique automatique** : chaque modification d'un équipement ou de ses interfaces est
+  journalisée (champ, ancienne et nouvelle valeur, origine : saisie manuelle ou découverte
+  réseau), dans la même transaction que la modification. La fiche équipement réunit
+  interventions et modifications sur une frise chronologique.
 
 - **Tableau de bord** : sites, réseaux, VLAN, équipements (dont « à identifier »), appareils
   actifs et inconnus au dernier scan, date du dernier scan ; répartition des équipements par

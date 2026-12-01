@@ -21,6 +21,7 @@ from network_manager.ui import icons, theme
 from network_manager.ui.navigation import NAV_ITEMS, NavItem
 from network_manager.ui.pages.dashboard_page import DashboardPage
 from network_manager.ui.pages.discovery_page import DiscoveryPage
+from network_manager.ui.pages.interventions_page import InterventionsPage
 from network_manager.ui.pages.inventory_page import InventoryPage
 from network_manager.ui.pages.mapping_page import MappingPage
 from network_manager.ui.pages.networks_page import NetworksPage
@@ -78,6 +79,7 @@ class MainWindow(QMainWindow):
         """Associe chaque entrée du menu à sa page ; les modules à venir affichent un message."""
         page_classes = {
             "inventory": InventoryPage,
+            "interventions": InterventionsPage,
             "discovery": DiscoveryPage,
             "sites": SitesPage,
             "networks": NetworksPage,
