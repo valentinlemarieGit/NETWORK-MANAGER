@@ -3,6 +3,8 @@ name = "network-manager"
 version = "0.1.0"
 description = "Outil local d'inventaire, de découverte ARP et de cartographie réseau"
 readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
 authors = [
     { name = "valentinlemarieGit", email = "valentin.lemarie@gmail.com" }
 ]

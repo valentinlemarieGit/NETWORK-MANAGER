@@ -211,6 +211,11 @@ Outils :
 - Découverte complémentaire : IPv6 (NDP), mDNS / SSDP pour de meilleurs noms d'appareils.
 - Thème sombre, export PDF de la cartographie, planification de scans réguliers.
 
+## Licence
+
+Distribué sous licence [MIT](LICENSE) : utilisation, modification et redistribution libres,
+à condition de conserver la mention de copyright.
+
 ## Crédits
 
 - Icônes : [Lucide](https://lucide.dev) (licence ISC).
