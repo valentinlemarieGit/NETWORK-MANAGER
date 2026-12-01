@@ -10,6 +10,7 @@ from network_manager.services.equipment_service import EquipmentService
 from network_manager.services.mapping_service import MappingService
 from network_manager.services.network_service import NetworkService
 from network_manager.services.site_service import SiteService
+from network_manager.services.stats_service import StatsService
 from network_manager.services.vlan_service import VlanService
 
 
@@ -23,9 +24,10 @@ class Services:
     equipment: EquipmentService
     mapping: MappingService
     discovery: DiscoveryService
+    stats: StatsService
 
     @classmethod
     def create(cls, conn: sqlite3.Connection) -> "Services":
         equipment = EquipmentService(conn)
         return cls(SiteService(conn), VlanService(conn), NetworkService(conn), equipment,
-                   MappingService(conn), DiscoveryService(conn, equipment))
+                   MappingService(conn), DiscoveryService(conn, equipment), StatsService(conn))

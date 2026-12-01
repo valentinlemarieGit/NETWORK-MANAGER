@@ -19,6 +19,7 @@ from network_manager import APP_NAME, __version__
 from network_manager.services import Services
 from network_manager.ui import icons, theme
 from network_manager.ui.navigation import NAV_ITEMS, NavItem
+from network_manager.ui.pages.dashboard_page import DashboardPage
 from network_manager.ui.pages.discovery_page import DiscoveryPage
 from network_manager.ui.pages.inventory_page import InventoryPage
 from network_manager.ui.pages.mapping_page import MappingPage
@@ -84,6 +85,10 @@ class MainWindow(QMainWindow):
         }
         if item.key == "mapping":
             return MappingPage(self._services)
+        if item.key == "dashboard":
+            page = DashboardPage(self._services)
+            page.navigate.connect(self.show_page)
+            return page
         page_class = page_classes.get(item.key)
         if page_class is None:
             return PlaceholderPage(item)
@@ -141,6 +146,11 @@ class MainWindow(QMainWindow):
             if shutdown:
                 shutdown()
         super().closeEvent(event)
+
+    def show_page(self, key: str) -> None:
+        """Affiche la page de navigation « key » (ex. depuis un bouton du tableau de bord)."""
+        index = next(i for i, item in enumerate(NAV_ITEMS) if item.key == key)
+        self.navigation.setCurrentRow(index)
 
     def _show_page(self, index: int) -> None:
         if index < 0:

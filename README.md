@@ -7,9 +7,14 @@ réseaux, VLAN, découverte ARP du réseau local et cartographie logique.
 - Les données restent dans un seul fichier SQLite sur votre disque.
 - Fonctionne sans connexion Internet.
 
-> Projet en cours de développement — phase 5 terminée : découverte réseau.
+> Projet en cours de développement — phase 7 terminée : tableau de bord.
 
 ## Fonctionnalités disponibles
+
+- **Tableau de bord** : sites, réseaux, VLAN, équipements (dont « à identifier »), appareils
+  actifs et inconnus au dernier scan, date du dernier scan ; répartition des équipements par
+  site, type, VLAN et réseau ; évolution du nombre d'appareils détectés scan après scan.
+  Toutes les valeurs sont calculées à partir de la base à chaque affichage.
 
 - **Network Discovery** : détection des interfaces du PC, proposition de la plage à scanner,
   scan ARP du réseau local **sans droits administrateur ni pilote** (fonction Windows

@@ -72,6 +72,16 @@ QMainWindow, #content {
     color: @TEXT_MUTED;
 }
 
+#kpiValue {
+    font-size: 20pt;
+    font-weight: 600;
+}
+
+#kpiDetail {
+    color: @TEXT_MUTED;
+    font-size: 8.5pt;
+}
+
 #sectionTitle {
     font-weight: 600;
     color: @TEXT;
