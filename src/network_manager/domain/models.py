@@ -2,7 +2,8 @@
 automatiquement le constructeur, l'affichage et la comparaison)."""
 
 from dataclasses import dataclass, field
-from ipaddress import IPv4Network
+from enum import StrEnum
+from ipaddress import IPv4Address, IPv4Network
 
 
 @dataclass
@@ -18,6 +19,7 @@ class Site:
     # Valeurs calculées à la lecture (jointures), jamais enregistrées.
     network_count: int = 0
     vlan_count: int = 0
+    equipment_count: int = 0
 
     @property
     def label(self) -> str:
@@ -60,6 +62,7 @@ class Network:
     vlan_name: str | None = None
     parent_cidr: str | None = None
     child_count: int = 0
+    interface_count: int = 0
 
     @property
     def ip_network(self) -> IPv4Network:
@@ -68,3 +71,111 @@ class Network:
     @property
     def vlan_label(self) -> str | None:
         return f"{self.vlan_number} – {self.vlan_name}" if self.vlan_number is not None else None
+
+    @property
+    def label(self) -> str:
+        return f"{self.cidr} – {self.name}"
+
+
+# --------------------------------------------------------------------------- équipements
+
+class EquipmentType(StrEnum):
+    """Type d'équipement. StrEnum : chaque membre EST une chaîne (« SERVER »), stockée telle
+    quelle en base ; le libellé français n'est utilisé qu'à l'affichage."""
+
+    COMPUTER = "COMPUTER"
+    SERVER = "SERVER"
+    ROUTER = "ROUTER"
+    SWITCH = "SWITCH"
+    FIREWALL = "FIREWALL"
+    PRINTER = "PRINTER"
+    ACCESS_POINT = "ACCESS_POINT"
+    IP_PHONE = "IP_PHONE"
+    OTHER = "OTHER"
+
+    @property
+    def label(self) -> str:
+        return _TYPE_LABELS[self]
+
+
+_TYPE_LABELS = {
+    EquipmentType.COMPUTER: "Ordinateur",
+    EquipmentType.SERVER: "Serveur",
+    EquipmentType.ROUTER: "Routeur",
+    EquipmentType.SWITCH: "Switch",
+    EquipmentType.FIREWALL: "Firewall",
+    EquipmentType.PRINTER: "Imprimante",
+    EquipmentType.ACCESS_POINT: "Point d'accès Wi-Fi",
+    EquipmentType.IP_PHONE: "Téléphone IP",
+    EquipmentType.OTHER: "Équipement réseau divers",
+}
+
+
+class EquipmentStatus(StrEnum):
+    ACTIVE = "ACTIVE"
+    INACTIVE = "INACTIVE"
+    MAINTENANCE = "MAINTENANCE"
+    OUT_OF_SERVICE = "OUT_OF_SERVICE"
+    TO_IDENTIFY = "TO_IDENTIFY"
+
+    @property
+    def label(self) -> str:
+        return _STATUS_LABELS[self]
+
+
+_STATUS_LABELS = {
+    EquipmentStatus.ACTIVE: "Actif",
+    EquipmentStatus.INACTIVE: "Inactif",
+    EquipmentStatus.MAINTENANCE: "En maintenance",
+    EquipmentStatus.OUT_OF_SERVICE: "Hors service",
+    EquipmentStatus.TO_IDENTIFY: "À identifier",
+}
+
+
+@dataclass
+class NetworkInterface:
+    id: int | None
+    equipment_id: int | None
+    name: str
+    mac_address: str | None = None
+    ip_address: str | None = None
+    network_id: int | None = None
+    vlan_id: int | None = None
+    is_primary: bool = False
+    # Valeurs lues par jointure
+    equipment_name: str | None = None
+    network_cidr: str | None = None
+    network_name: str | None = None
+    vlan_number: int | None = None
+    vlan_name: str | None = None
+
+    @property
+    def ip_num(self) -> int | None:
+        return int(IPv4Address(self.ip_address)) if self.ip_address else None
+
+    @property
+    def vlan_label(self) -> str | None:
+        return f"{self.vlan_number} – {self.vlan_name}" if self.vlan_number is not None else None
+
+
+@dataclass
+class Equipment:
+    id: int | None
+    name: str
+    type: EquipmentType
+    status: EquipmentStatus = EquipmentStatus.TO_IDENTIFY
+    manufacturer: str | None = None
+    model: str | None = None
+    serial_number: str | None = None
+    site_id: int | None = None
+    location: str | None = None
+    description: str | None = None
+    comments: str | None = None
+    created_at: str | None = None
+    updated_at: str | None = None
+    last_seen_at: str | None = None
+    site_name: str | None = None
+    # Interface principale (liste) ou toutes les interfaces (fiche détaillée).
+    primary_interface: NetworkInterface | None = None
+    interfaces: list[NetworkInterface] = field(default_factory=list)
+    interface_count: int = 0

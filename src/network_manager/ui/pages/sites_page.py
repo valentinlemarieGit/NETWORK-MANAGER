@@ -19,6 +19,7 @@ class SitesPage(CrudPage):
             Column("Adresse", lambda s: s.address),
             Column("Réseaux", lambda s: s.network_count, align_right=True),
             Column("VLAN", lambda s: s.vlan_count, align_right=True),
+            Column("Équipements", lambda s: s.equipment_count, align_right=True),
             Column("Description", lambda s: s.description),
         ]
 

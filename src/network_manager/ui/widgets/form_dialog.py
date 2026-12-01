@@ -9,6 +9,7 @@ from PySide6.QtWidgets import (
     QDialog,
     QDialogButtonBox,
     QFormLayout,
+    QHBoxLayout,
     QLabel,
     QVBoxLayout,
     QWidget,
@@ -18,19 +19,33 @@ from network_manager.domain.errors import DomainError, ValidationError
 
 
 class FormDialog(QDialog):
-    def __init__(self, title: str, parent: QWidget | None = None) -> None:
+    def __init__(self, title: str, parent: QWidget | None = None, columns: int = 1) -> None:
         super().__init__(parent)
         self.setWindowTitle(title)
-        self.setMinimumWidth(540)
+        self.setMinimumWidth(540 if columns == 1 else 900)
 
         self._field_errors: dict[str, QLabel] = {}
+        self._field_widgets: dict[str, QWidget] = {}
         self.general_error = QLabel(objectName="formError")
         self.general_error.setWordWrap(True)
         self.general_error.hide()
 
-        self.form = QFormLayout()
-        self.form.setVerticalSpacing(10)
-        self.form.setHorizontalSpacing(16)
+        # Un formulaire peut avoir plusieurs colonnes côte à côte (un QFormLayout par colonne).
+        self.forms: list[QFormLayout] = []
+        columns_layout = QHBoxLayout()
+        columns_layout.setSpacing(28)
+        for _ in range(columns):
+            form = QFormLayout()
+            form.setVerticalSpacing(10)
+            form.setHorizontalSpacing(16)
+            self.forms.append(form)
+            # Un espace extensible sous chaque colonne : la plus courte reste en haut au lieu
+            # de répartir ses lignes sur toute la hauteur de la plus longue.
+            column_layout = QVBoxLayout()
+            column_layout.addLayout(form)
+            column_layout.addStretch()
+            columns_layout.addLayout(column_layout, stretch=1)
+        self.form = self.forms[0]
 
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Save | QDialogButtonBox.StandardButton.Cancel)
         buttons.button(QDialogButtonBox.StandardButton.Save).setText("Enregistrer")
@@ -43,28 +58,33 @@ class FormDialog(QDialog):
         layout.setContentsMargins(20, 20, 20, 16)
         layout.setSpacing(14)
         layout.addWidget(self.general_error)
-        layout.addLayout(self.form)
+        layout.addLayout(columns_layout)
         layout.addWidget(buttons)
 
-    def add_field(self, key: str, label: str, widget: QWidget, required: bool = False) -> QWidget:
+    def add_field(self, key: str, label: str, widget: QWidget, required: bool = False, column: int = 0) -> QWidget:
         """Ajoute une ligne « libellé : champ » avec un message d'erreur caché en dessous."""
         container = QWidget()
-        column = QVBoxLayout(container)
-        column.setContentsMargins(0, 0, 0, 0)
-        column.setSpacing(3)
-        column.addWidget(widget)
+        stack = QVBoxLayout(container)
+        stack.setContentsMargins(0, 0, 0, 0)
+        stack.setSpacing(3)
+        stack.addWidget(widget)
         error = QLabel(objectName="fieldError")
         error.setWordWrap(True)
         error.hide()
-        column.addWidget(error)
+        stack.addWidget(error)
 
         self._field_errors[key] = error
-        self.form.addRow(f"{label} *" if required else label, container)
+        self._field_widgets[key] = widget
+        self.forms[column].addRow(f"{label} *" if required else label, container)
         return widget
 
-    def add_row(self, widget: QWidget) -> None:
+    def add_row(self, widget: QWidget, column: int = 0) -> None:
         """Ligne sans libellé (aide, aperçu de calcul…)."""
-        self.form.addRow("", widget)
+        self.forms[column].addRow("", widget)
+
+    def add_section(self, title: str, column: int = 0) -> None:
+        """Titre de section à l'intérieur d'une colonne."""
+        self.forms[column].addRow(QLabel(title, objectName="sectionTitle"))
 
     def field_error(self, key: str) -> str | None:
         label = self._field_errors.get(key)
@@ -94,6 +114,7 @@ class FormDialog(QDialog):
 
     def _show_errors(self, errors: dict[str, str]) -> None:
         unknown = []
+        first_widget = None
         for key, message in errors.items():
             label = self._field_errors.get(key)
             if label is None:
@@ -101,9 +122,12 @@ class FormDialog(QDialog):
             else:
                 label.setText(message)
                 label.show()
+                first_widget = first_widget or self._field_widgets.get(key)
         if unknown:
             self.general_error.setText("\n".join(unknown))
             self.general_error.show()
+        if first_widget is not None:
+            first_widget.setFocus()  # le curseur va directement sur le premier champ à corriger
         # Les messages ajoutés changent la hauteur nécessaire : on recalcule la taille de la
         # fenêtre, sinon un message sur deux lignes chevaucherait le champ suivant.
         self.layout().activate()

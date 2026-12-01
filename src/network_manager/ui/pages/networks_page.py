@@ -2,7 +2,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QFormLayout, QFrame, QHBoxLayout, QLabel, QVBoxLayout, QWidget
 
 from network_manager.domain import ip
-from network_manager.domain.models import Network
+from network_manager.domain.models import Network, NetworkInterface
 from network_manager.services import Services
 from network_manager.ui.dialogs.network_dialog import NetworkDialog
 from network_manager.ui.widgets.crud_page import CrudPage
@@ -29,7 +29,9 @@ class NetworkDetails(QFrame):
         ("vlan", "VLAN"),
         ("parent", "Réseau parent"),
         ("children", "Sous-réseaux"),
+        ("equipment", "Équipements"),
     )
+    MAX_LISTED_EQUIPMENT = 12
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent, objectName="card")
@@ -62,7 +64,7 @@ class NetworkDetails(QFrame):
         layout.addStretch()
         self.show_network(None)
 
-    def show_network(self, network: Network | None) -> None:
+    def show_network(self, network: Network | None, interfaces: list[NetworkInterface] | None = None) -> None:
         if network is None:
             self.title.setText("Détails du réseau")
             self.subtitle.setText("Sélectionnez un réseau pour afficher ses caractéristiques.")
@@ -83,10 +85,20 @@ class NetworkDetails(QFrame):
             "vlan": network.vlan_label or "—",
             "parent": network.parent_cidr or "—",
             "children": str(network.child_count),
+            "equipment": self._equipment_text(interfaces or []),
         }
         for key, text in values.items():
             self.values[key].setText(text)
         self.form_container.show()
+
+    def _equipment_text(self, interfaces: list[NetworkInterface]) -> str:
+        """« 192.168.1.1  RTR-01 » par ligne, triées par adresse IP."""
+        if not interfaces:
+            return "Aucun"
+        lines = [f"{i.ip_address or '—':<15} {i.equipment_name}" for i in interfaces[:self.MAX_LISTED_EQUIPMENT]]
+        if len(interfaces) > self.MAX_LISTED_EQUIPMENT:
+            lines.append(f"… et {len(interfaces) - self.MAX_LISTED_EQUIPMENT} autre(s)")
+        return "\n".join(lines)
 
 
 class NetworksPage(CrudPage):
@@ -120,7 +132,14 @@ class NetworksPage(CrudPage):
         self.site_filter.reload()
 
     def selection_changed(self, obj: Network | None) -> None:
-        self.details.show_network(obj)
+        interfaces = self._services.equipment.interfaces_in_network(obj.id) if obj else None
+        self.details.show_network(obj, interfaces)
+
+    def delete_warning(self, obj: Network) -> str:
+        if obj.interface_count:
+            return (f"{obj.interface_count} interface(s) d'équipement seront détachées de ce réseau "
+                    "(les équipements et leurs adresses IP sont conservés).")
+        return ""
 
     def fetch(self) -> list[Network]:
         return self._services.networks.list(self.site_filter.site_id())

@@ -1,3 +1,7 @@
+# Annotations évaluées plus tard : sans cela, « list[...] » écrit dans la classe désignerait
+# la méthode list() définie plus haut, et non le type list.
+from __future__ import annotations
+
 import sqlite3
 
 from network_manager.domain.models import Network
@@ -9,7 +13,8 @@ SELECT n.*,
        v.vlan_number AS vlan_number,
        v.name        AS vlan_name,
        p.cidr        AS parent_cidr,
-       (SELECT count(*) FROM network c WHERE c.parent_id = n.id) AS child_count
+       (SELECT count(*) FROM network c WHERE c.parent_id = n.id) AS child_count,
+       (SELECT count(*) FROM network_interface i WHERE i.network_id = n.id) AS interface_count
 FROM network n
 JOIN site s           ON s.id = n.site_id
 LEFT JOIN vlan v      ON v.id = n.vlan_id
@@ -36,6 +41,7 @@ def _to_network(row: sqlite3.Row) -> Network:
         vlan_name=row["vlan_name"],
         parent_cidr=row["parent_cidr"],
         child_count=row["child_count"],
+        interface_count=row["interface_count"],
     )
 
 
@@ -61,6 +67,20 @@ class NetworkRepository:
     def get(self, network_id: int) -> Network | None:
         row = self._conn.execute(_SELECT + " WHERE n.id = ?", (network_id,)).fetchone()
         return _to_network(row) if row else None
+
+    def find_containing(self, ip_num: int, site_id: int | None = None) -> list[Network]:
+        """Réseaux dont la plage contient l'adresse, du plus précis (/24) au plus large (/16).
+
+        C'est ici que le stockage en entiers prend tout son sens : une simple comparaison,
+        accélérée par l'index (site_id, start_ip, end_ip).
+        """
+        rows = self._conn.execute(
+            _SELECT
+            + " WHERE ? BETWEEN n.start_ip AND n.end_ip AND (? IS NULL OR n.site_id = ?)"
+            + " ORDER BY n.prefix_length DESC",
+            (ip_num, site_id, site_id),
+        ).fetchall()
+        return [_to_network(row) for row in rows]
 
     def insert(self, network: Network) -> int:
         start_ip, end_ip, prefix = _range_columns(network)

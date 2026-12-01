@@ -7,9 +7,18 @@ réseaux, VLAN, découverte ARP du réseau local et cartographie logique.
 - Les données restent dans un seul fichier SQLite sur votre disque.
 - Fonctionne sans connexion Internet.
 
-> Projet en cours de développement — phase 3 terminée : gestion des sites, réseaux et VLAN.
+> Projet en cours de développement — phase 4 terminée : inventaire des équipements.
 
 ## Fonctionnalités disponibles
+
+- **Inventaire** : équipements (type, statut, constructeur, modèle, n° de série, site,
+  emplacement) avec une ou plusieurs interfaces réseau (IP, MAC, réseau, VLAN).
+  Filtres par site, réseau, VLAN, type et statut ; fiche détaillée par équipement.
+  - Le réseau d'une interface est **déduit automatiquement de son adresse IP** (réseau
+    enregistré le plus précis), et son VLAN de celui du réseau.
+  - Adresses MAC normalisées (`aa-bb-…`, `aabb.ccdd.eeff` → `AA:BB:CC:DD:EE:FF`) ;
+    les adresses aléatoires (smartphones, Windows) sont signalées.
+  - Doublons refusés : MAC, IP dans un même réseau, numéro de série.
 
 - **Sites** : implantations (code, nom, adresse), avec le nombre de réseaux et de VLAN.
 - **Réseaux** : notation CIDR validée, passerelle, DNS, VLAN, sous-réseaux (réseau parent),

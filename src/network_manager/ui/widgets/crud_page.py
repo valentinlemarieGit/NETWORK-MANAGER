@@ -60,11 +60,13 @@ class CrudPage(QWidget):
         self.edit_button.clicked.connect(self.edit)
         self.delete_button.clicked.connect(self.delete)
 
+        self.extra_buttons = self.action_buttons()
+
         toolbar = QHBoxLayout()
         toolbar.addWidget(self.search)
         self.add_toolbar_widgets(toolbar)
         toolbar.addStretch()
-        for button in (self.add_button, self.edit_button, self.delete_button):
+        for button in (*self.extra_buttons, self.add_button, self.edit_button, self.delete_button):
             toolbar.addWidget(button)
 
         self.table = QTableView()
@@ -80,7 +82,7 @@ class CrudPage(QWidget):
         self.table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Interactive)
         self.table.horizontalHeader().setStretchLastSection(True)
         self.table.horizontalHeader().setDefaultAlignment(Qt.AlignmentFlag.AlignLeft)
-        self.table.doubleClicked.connect(self.edit)
+        self.table.doubleClicked.connect(self._on_double_click)
         self.table.selectionModel().selectionChanged.connect(self._on_selection_changed)
 
         self.empty_label = QLabel(objectName="emptyState")
@@ -96,6 +98,9 @@ class CrudPage(QWidget):
         card_layout.setContentsMargins(16, 16, 16, 16)
         card_layout.setSpacing(12)
         card_layout.addLayout(toolbar)
+        filters = self.filter_bar()
+        if filters is not None:
+            card_layout.addWidget(filters)
         card_layout.addWidget(self.stack)
 
         body = QHBoxLayout(self)
@@ -139,6 +144,18 @@ class CrudPage(QWidget):
     def side_panel(self) -> QWidget | None:
         """Panneau optionnel affiché à droite du tableau."""
         return None
+
+    def filter_bar(self) -> QWidget | None:
+        """Ligne de filtres optionnelle, sous la barre d'outils."""
+        return None
+
+    def action_buttons(self) -> list[QPushButton]:
+        """Boutons supplémentaires placés avant « Ajouter » (activés selon la sélection)."""
+        return []
+
+    def activate(self, obj: Any) -> None:
+        """Action du double-clic : modifier par défaut (l'inventaire ouvre la fiche)."""
+        self._open_dialog(obj)
 
     def before_refresh(self) -> None:
         """Appelé avant chaque rechargement (ex. mettre à jour la liste des sites d'un filtre)."""
@@ -232,11 +249,16 @@ class CrudPage(QWidget):
             self.select_id(saved.id)
             self.message.emit(f"Enregistré : {self.describe(saved)}")
 
+    def _on_double_click(self, *args) -> None:
+        obj = self.selected()
+        if obj is not None:
+            self.activate(obj)
+
     def _on_selection_changed(self, *args) -> None:
         self._update_buttons()
         self.selection_changed(self.selected())
 
     def _update_buttons(self) -> None:
         has_selection = self.selected() is not None
-        self.edit_button.setEnabled(has_selection)
-        self.delete_button.setEnabled(has_selection)
+        for button in (*self.extra_buttons, self.edit_button, self.delete_button):
+            button.setEnabled(has_selection)

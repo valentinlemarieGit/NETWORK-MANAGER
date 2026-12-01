@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from PySide6.QtCore import QAbstractTableModel, QModelIndex, QObject, Qt
-from PySide6.QtGui import QFont
+from PySide6.QtGui import QColor, QFont, QIcon
 
 SORT_ROLE = Qt.ItemDataRole.UserRole
 
@@ -26,6 +26,13 @@ class Column:
     sort_key: Callable[[Any], Any] | None = None
     monospace: bool = False
     align_right: bool = False
+    icon: Callable[[Any], QIcon | None] | None = None
+    """Icône affichée devant le texte (DecorationRole)."""
+    color: Callable[[Any], str | None] | None = None
+    """Couleur du texte, ex. selon le statut (ForegroundRole)."""
+    bold: bool = False
+    empty: str = "—"
+    """Texte affiché quand la valeur est vide."""
 
 
 class ObjectTableModel(QAbstractTableModel):
@@ -38,6 +45,8 @@ class ObjectTableModel(QAbstractTableModel):
         self._monospace.setFamilies(["Cascadia Mono", "Consolas", "DejaVu Sans Mono", "Menlo"])
         self._monospace.setStyleHint(QFont.StyleHint.Monospace)
         self._monospace.setPointSizeF(9.5)
+        self._bold = QFont()
+        self._bold.setBold(True)
 
     def set_rows(self, rows: Sequence[Any]) -> None:
         # beginResetModel / endResetModel préviennent la vue que tout le contenu change.
@@ -62,14 +71,23 @@ class ObjectTableModel(QAbstractTableModel):
 
         if role == Qt.ItemDataRole.DisplayRole:
             value = column.value(obj)
-            return "—" if value is None or value == "" else str(value)
+            return column.empty if value is None or value == "" else str(value)
         if role == SORT_ROLE:
             value = (column.sort_key or column.value)(obj)
             if value is None:
                 return "" if column.sort_key is None else -1
             return value.lower() if isinstance(value, str) else value
-        if role == Qt.ItemDataRole.FontRole and column.monospace:
-            return self._monospace
+        if role == Qt.ItemDataRole.FontRole:
+            if column.monospace:
+                return self._monospace
+            if column.bold:
+                return self._bold
+            return None
+        if role == Qt.ItemDataRole.DecorationRole and column.icon:
+            return column.icon(obj)
+        if role == Qt.ItemDataRole.ForegroundRole and column.color:
+            color = column.color(obj)
+            return QColor(color) if color else None
         if role == Qt.ItemDataRole.TextAlignmentRole:
             horizontal = Qt.AlignmentFlag.AlignRight if column.align_right else Qt.AlignmentFlag.AlignLeft
             return horizontal | Qt.AlignmentFlag.AlignVCenter

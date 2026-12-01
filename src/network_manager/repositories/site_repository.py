@@ -6,7 +6,8 @@ from network_manager.repositories import NOW_SQL
 _SELECT = """
 SELECT s.*,
        (SELECT count(*) FROM network n WHERE n.site_id = s.id) AS network_count,
-       (SELECT count(*) FROM vlan v WHERE v.site_id = s.id)    AS vlan_count
+       (SELECT count(*) FROM vlan v WHERE v.site_id = s.id)    AS vlan_count,
+       (SELECT count(*) FROM equipment e WHERE e.site_id = s.id) AS equipment_count
 FROM site s
 """
 
@@ -23,6 +24,7 @@ def _to_site(row: sqlite3.Row) -> Site:
         updated_at=row["updated_at"],
         network_count=row["network_count"],
         vlan_count=row["vlan_count"],
+        equipment_count=row["equipment_count"],
     )
 
 

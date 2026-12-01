@@ -1,0 +1,255 @@
+"""Fiche détaillée d'un équipement : informations, interfaces réseau, notes.
+
+C'est une fenêtre de consultation : les modifications passent par des formulaires
+dédiés (équipement, interface), puis la fiche se recharge depuis la base.
+"""
+
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import (
+    QAbstractItemView,
+    QDialog,
+    QFormLayout,
+    QFrame,
+    QHBoxLayout,
+    QHeaderView,
+    QLabel,
+    QMessageBox,
+    QPushButton,
+    QTableView,
+    QVBoxLayout,
+    QWidget,
+)
+
+from network_manager.domain.errors import DomainError
+from network_manager.domain.models import Equipment, NetworkInterface
+from network_manager.services import Services
+from network_manager.ui import icons, theme
+from network_manager.ui.dialogs.equipment_dialog import EquipmentDialog
+from network_manager.ui.dialogs.interface_dialog import InterfaceDialog
+from network_manager.ui.equipment_style import TYPE_ICONS, status_color
+from network_manager.ui.formatting import format_datetime
+from network_manager.ui.widgets.table_model import Column, ObjectTableModel
+
+
+def _card(title: str) -> tuple[QFrame, QVBoxLayout]:
+    card = QFrame(objectName="card")
+    layout = QVBoxLayout(card)
+    layout.setContentsMargins(16, 14, 16, 14)
+    layout.setSpacing(8)
+    layout.addWidget(QLabel(title, objectName="sectionTitle"))
+    return card, layout
+
+
+class EquipmentSheet(QDialog):
+    def __init__(self, services: Services, equipment_id: int, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self._services = services
+        self._equipment_id = equipment_id
+        self.equipment: Equipment | None = None
+        self.changed = False
+        self.setMinimumSize(900, 620)
+
+        # ---- en-tête : icône, nom, type et site, statut, bouton Modifier
+        self.type_icon = QLabel()
+        self.title = QLabel(objectName="sheetTitle")
+        self.subtitle = QLabel(objectName="muted")
+        self.status = QLabel(objectName="statusBadge")
+        edit_button = QPushButton("Modifier l'équipement")
+        edit_button.clicked.connect(self.edit_equipment)
+
+        titles = QVBoxLayout()
+        titles.setSpacing(2)
+        titles.addWidget(self.title)
+        titles.addWidget(self.subtitle)
+        header = QHBoxLayout()
+        header.setSpacing(12)
+        header.addWidget(self.type_icon)
+        header.addLayout(titles, stretch=1)
+        header.addWidget(self.status)
+        header.addWidget(edit_button)
+
+        # ---- deux cartes d'informations côte à côte
+        self.values: dict[str, QLabel] = {}
+        identification, identification_layout = _card("Identification")
+        identification_layout.addLayout(self._info_form(
+            [("type", "Type"), ("manufacturer", "Constructeur"), ("model", "Modèle"), ("serial", "N° de série")]))
+        identification_layout.addStretch()  # contenu calé en haut de la carte
+        location, location_layout = _card("Localisation et suivi")
+        location_layout.addLayout(self._info_form(
+            [("site", "Site"), ("location", "Emplacement"), ("created", "Ajouté le"),
+             ("updated", "Modifié le"), ("last_seen", "Dernière détection")]))
+        location_layout.addStretch()
+        info_row = QHBoxLayout()
+        info_row.setSpacing(12)
+        info_row.addWidget(identification)
+        info_row.addWidget(location)
+
+        # ---- interfaces réseau
+        self.interfaces_model = ObjectTableModel([
+            Column("", lambda i: "★" if i.is_primary else "", sort_key=lambda i: int(i.is_primary), empty=""),
+            Column("Nom", lambda i: i.name),
+            Column("Adresse IP", lambda i: i.ip_address, monospace=True),
+            Column("Adresse MAC", lambda i: i.mac_address, monospace=True),
+            Column("Réseau", lambda i: i.network_cidr, monospace=True),
+            Column("VLAN", lambda i: i.vlan_label),
+        ], self)
+        self.interfaces_table = QTableView()
+        self.interfaces_table.setModel(self.interfaces_model)
+        self.interfaces_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        self.interfaces_table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
+        self.interfaces_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self.interfaces_table.setShowGrid(False)
+        self.interfaces_table.verticalHeader().hide()
+        self.interfaces_table.horizontalHeader().setStretchLastSection(True)
+        self.interfaces_table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
+        self.interfaces_table.setMinimumHeight(150)
+        self.interfaces_table.doubleClicked.connect(self.edit_interface)
+        self.interfaces_table.selectionModel().selectionChanged.connect(self._update_interface_buttons)
+
+        self.add_interface_button = QPushButton("Ajouter")
+        self.edit_interface_button = QPushButton("Modifier")
+        self.primary_button = QPushButton("Définir comme principale")
+        self.delete_interface_button = QPushButton("Supprimer", objectName="dangerButton")
+        self.add_interface_button.clicked.connect(self.add_interface)
+        self.edit_interface_button.clicked.connect(self.edit_interface)
+        self.primary_button.clicked.connect(self.make_primary)
+        self.delete_interface_button.clicked.connect(self.delete_interface)
+
+        interfaces, interfaces_layout = _card("Interfaces réseau")
+        interface_buttons = QHBoxLayout()
+        interface_buttons.addStretch()
+        for button in (self.primary_button, self.add_interface_button, self.edit_interface_button,
+                       self.delete_interface_button):
+            interface_buttons.addWidget(button)
+        interfaces_layout.addLayout(interface_buttons)
+        interfaces_layout.addWidget(self.interfaces_table)
+
+        # ---- description et commentaires
+        notes, notes_layout = _card("Description et commentaires")
+        self.notes = QLabel(objectName="notes")
+        self.notes.setWordWrap(True)
+        self.notes.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        notes_layout.addWidget(self.notes)
+
+        close_button = QPushButton("Fermer")
+        close_button.clicked.connect(self.accept)
+        footer = QHBoxLayout()
+        footer.addStretch()
+        footer.addWidget(close_button)
+
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(20, 18, 20, 16)
+        layout.setSpacing(12)
+        layout.addLayout(header)
+        layout.addLayout(info_row)
+        layout.addWidget(interfaces, stretch=1)
+        layout.addWidget(notes)
+        layout.addLayout(footer)
+
+        self.reload()
+
+    # ------------------------------------------------------------------ affichage
+
+    def _info_form(self, fields: list[tuple[str, str]]) -> QFormLayout:
+        form = QFormLayout()
+        form.setVerticalSpacing(6)
+        for key, label in fields:
+            value = QLabel()
+            value.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+            self.values[key] = value
+            form.addRow(QLabel(label, objectName="muted"), value)
+        return form
+
+    def reload(self) -> None:
+        e = self._services.equipment.get(self._equipment_id)
+        self.equipment = e
+        self.setWindowTitle(f"Fiche équipement – {e.name}")
+        self.type_icon.setPixmap(icons.pixmap(TYPE_ICONS[e.type], theme.ACCENT, 30))
+        self.title.setText(e.name)
+        self.subtitle.setText(" · ".join(part for part in (e.type.label, e.site_name) if part))
+        self.status.setText(e.status.label)
+        self.status.setStyleSheet(f"color: {status_color(e.status)}; border-color: {status_color(e.status)};")
+
+        values = {
+            "type": e.type.label,
+            "manufacturer": e.manufacturer,
+            "model": e.model,
+            "serial": e.serial_number,
+            "site": e.site_name,
+            "location": e.location,
+            "created": format_datetime(e.created_at),
+            "updated": format_datetime(e.updated_at),
+            "last_seen": format_datetime(e.last_seen_at) if e.last_seen_at else "Jamais détecté",
+        }
+        for key, value in values.items():
+            self.values[key].setText(value or "—")
+
+        self.interfaces_model.set_rows(e.interfaces)
+        self.interfaces_table.resizeColumnsToContents()
+        notes = [text for text in (e.description, e.comments) if text]
+        self.notes.setText("\n\n".join(notes) if notes else "Aucune description ni commentaire.")
+        self._update_interface_buttons()
+
+    def selected_interface(self) -> NetworkInterface | None:
+        rows = self.interfaces_table.selectionModel().selectedRows()
+        return self.interfaces_model.row_object(rows[0].row()) if rows else None
+
+    def _update_interface_buttons(self, *args) -> None:
+        interface = self.selected_interface()
+        self.edit_interface_button.setEnabled(interface is not None)
+        self.delete_interface_button.setEnabled(interface is not None)
+        self.primary_button.setEnabled(interface is not None and not interface.is_primary)
+
+    # ------------------------------------------------------------------ actions
+
+    def edit_equipment(self) -> None:
+        dialog = EquipmentDialog(self._services, self.equipment, parent=self)
+        if dialog.exec() == QDialog.DialogCode.Accepted:
+            self.changed = True
+            self.reload()
+
+    def add_interface(self) -> None:
+        dialog = InterfaceDialog(self._services, self.equipment, parent=self)
+        if dialog.exec() == QDialog.DialogCode.Accepted:
+            self.changed = True
+            self.reload()
+
+    def edit_interface(self, *args) -> None:
+        interface = self.selected_interface()
+        if interface is None:
+            return
+        dialog = InterfaceDialog(self._services, self.equipment, interface, parent=self)
+        if dialog.exec() == QDialog.DialogCode.Accepted:
+            self.changed = True
+            self.reload()
+
+    def make_primary(self) -> None:
+        interface = self.selected_interface()
+        if interface is None:
+            return
+        self._services.equipment.set_primary_interface(interface.id)
+        self.changed = True
+        self.reload()
+
+    def delete_interface(self) -> None:
+        interface = self.selected_interface()
+        if interface is None or not self.confirm(f"Supprimer l'interface « {interface.name} » ?"):
+            return
+        try:
+            self._services.equipment.delete_interface(interface.id)
+        except DomainError as exc:
+            QMessageBox.warning(self, "Suppression impossible", str(exc))
+            return
+        self.changed = True
+        self.reload()
+
+    def confirm(self, text: str) -> bool:
+        box = QMessageBox(self)
+        box.setIcon(QMessageBox.Icon.Warning)
+        box.setWindowTitle("Confirmer la suppression")
+        box.setText(text)
+        delete_button = box.addButton("Supprimer", QMessageBox.ButtonRole.DestructiveRole)
+        cancel_button = box.addButton("Annuler", QMessageBox.ButtonRole.RejectRole)
+        box.setDefaultButton(cancel_button)
+        box.exec()
+        return box.clickedButton() is delete_button

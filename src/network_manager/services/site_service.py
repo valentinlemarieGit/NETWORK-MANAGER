@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import logging
 import re
 import sqlite3
@@ -56,10 +58,11 @@ class SiteService:
 
     def delete(self, site_id: int) -> None:
         site = self.get(site_id)
-        if site.network_count or site.vlan_count:
+        if site.network_count or site.vlan_count or site.equipment_count:
             raise ConflictError(
-                f"Le site {site.code} contient encore {site.network_count} réseau(x) et "
-                f"{site.vlan_count} VLAN : supprimez-les d'abord."
+                f"Le site {site.code} contient encore {site.network_count} réseau(x), "
+                f"{site.vlan_count} VLAN et {site.equipment_count} équipement(s) : "
+                "supprimez-les ou déplacez-les d'abord."
             )
         with self._conn:
             self._sites.delete(site_id)
