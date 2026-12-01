@@ -1,0 +1,8 @@
+# Fins de ligne : LF partout dans le dépôt et sur le disque (Python, SQL, QSS…),
+# sauf les scripts PowerShell qui restent en CRLF (format natif Windows).
+* text=auto eol=lf
+*.ps1 text eol=crlf
+
+# Fichiers binaires : jamais convertis.
+*.png binary
+*.ico binary

@@ -7,7 +7,20 @@ réseaux, VLAN, découverte ARP du réseau local et cartographie logique.
 - Les données restent dans un seul fichier SQLite sur votre disque.
 - Fonctionne sans connexion Internet.
 
-> Projet en cours de développement — phase 2 (initialisation) terminée.
+> Projet en cours de développement — phase 3 terminée : gestion des sites, réseaux et VLAN.
+
+## Fonctionnalités disponibles
+
+- **Sites** : implantations (code, nom, adresse), avec le nombre de réseaux et de VLAN.
+- **Réseaux** : notation CIDR validée, passerelle, DNS, VLAN, sous-réseaux (réseau parent),
+  calcul automatique du masque, de la diffusion, de la plage d'hôtes et du nombre d'adresses.
+- **VLAN** : numéro 1–4094 unique par site, usage, réseaux associés.
+- Recherche, tri des colonnes, filtre par site, confirmation avant suppression.
+
+Règles de cohérence appliquées : pas de doublon ni de chevauchement de réseaux sur un même
+site (sauf entre un réseau et ses sous-réseaux), passerelle obligatoirement dans le réseau,
+VLAN et réseau parent du même site. Les plages privées peuvent être réutilisées d'un site
+à l'autre.
 
 ## Installation et lancement
 
@@ -46,17 +59,28 @@ Sauvegarder l'inventaire = copier le fichier `.db`. La variable d'environnement
 
 ```
 src/network_manager/
-├── app.py            point d'entrée : journaux → base → fenêtre
+├── app.py            point d'entrée : journaux → base → services → fenêtre
 ├── paths.py          emplacements des fichiers utilisateur
-├── db/               connexion SQLite + migrations du schéma
-│   └── sql/          001_create_site.sql, 002_…
-├── ui/               interface Qt (fenêtre, pages, thème, icônes)
+├── domain/           objets métier (dataclasses), erreurs, calculs IPv4
+├── db/               connexion SQLite + migrations du schéma (db/sql/NNN_*.sql)
+├── repositories/     requêtes SQL, une classe par table
+├── services/         règles métier et transactions
+├── ui/               interface Qt
+│   ├── widgets/      composants réutilisables (tableau, formulaire, page CRUD)
+│   ├── dialogs/      formulaires de création / modification
+│   └── pages/        une page par module
 └── resources/        feuille de style QSS, icônes SVG (Lucide, licence ISC)
-tests/                tests pytest
+tests/                tests pytest et pytest-qt
 ```
 
-Les couches `services/` (règles métier) et `repositories/` (requêtes SQL) arrivent en phase 3.
-L'interface n'accède jamais directement à la base : elle passe par les services.
+Règle de dépendance : `ui → services → repositories → db`, et toutes les couches utilisent
+`domain`. L'interface n'exécute jamais de SQL ; les services ne connaissent pas Qt.
+
+### Stockage des adresses
+
+Chaque réseau stocke son CIDR en texte (`192.168.1.0/24`) et sa plage en entiers
+(`start_ip`, `end_ip`). Savoir quel réseau contient une adresse revient à comparer des
+entiers (`ip BETWEEN start_ip AND end_ip`), ce qu'un index accélère.
 
 ### Migrations du schéma
 

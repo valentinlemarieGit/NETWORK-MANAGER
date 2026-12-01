@@ -9,6 +9,8 @@ import pytest
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from network_manager.db import open_database  # noqa: E402
+from network_manager.services import Services  # noqa: E402
+from network_manager.services.site_service import SiteInput  # noqa: E402
 
 
 @pytest.fixture
@@ -17,3 +19,18 @@ def db(tmp_path) -> sqlite3.Connection:
     conn = open_database(tmp_path / "test.db")
     yield conn
     conn.close()
+
+
+@pytest.fixture
+def services(db) -> Services:
+    return Services.create(db)
+
+
+@pytest.fixture
+def albi(services):
+    return services.sites.create(SiteInput(code="ALB", name="Site Albi"))
+
+
+@pytest.fixture
+def toulouse(services):
+    return services.sites.create(SiteInput(code="TLS", name="Site Toulouse"))

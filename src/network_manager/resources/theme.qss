@@ -72,6 +72,113 @@ QMainWindow, #content {
     color: @TEXT_MUTED;
 }
 
+#emptyState {
+    color: @TEXT_MUTED;
+    padding: 48px;
+}
+
+#detailValue {
+    font-family: "Cascadia Mono", "Consolas", monospace;
+}
+
+/* ---------- Champs de saisie ---------- */
+QLineEdit, QComboBox, QSpinBox, QPlainTextEdit {
+    background: @SURFACE;
+    border: 1px solid @BORDER;
+    border-radius: 6px;
+    padding: 5px 8px;
+    min-height: 20px;
+}
+
+QLineEdit:focus, QComboBox:focus, QSpinBox:focus, QPlainTextEdit:focus {
+    border: 1px solid @ACCENT;
+}
+
+QPlainTextEdit {
+    padding: 2px 4px;
+}
+
+QComboBox::drop-down {
+    border: none;
+    width: 24px;
+}
+
+QComboBox::down-arrow {
+    image: url("@ICONS_DIR/chevron-down.svg");
+    width: 14px;
+    height: 14px;
+}
+
+#fieldError {
+    color: #dc2626;
+    font-size: 9pt;
+}
+
+#formError {
+    background: #fef2f2;
+    color: #991b1b;
+    border: 1px solid #fecaca;
+    border-radius: 6px;
+    padding: 8px 10px;
+}
+
+/* ---------- Boutons ---------- */
+QPushButton {
+    background: @SURFACE;
+    border: 1px solid @BORDER;
+    border-radius: 6px;
+    padding: 6px 14px;
+}
+
+QPushButton:hover {
+    background: @BACKGROUND;
+}
+
+QPushButton:disabled {
+    color: #cbd5e1;
+}
+
+#primaryButton {
+    background: @ACCENT;
+    border-color: @ACCENT;
+    color: white;
+    font-weight: 600;
+}
+
+#primaryButton:hover {
+    background: #1d4ed8;
+}
+
+#dangerButton {
+    color: #b91c1c;
+}
+
+#dangerButton:disabled {
+    color: #fca5a5;
+}
+
+/* ---------- Tableaux ---------- */
+QTableView {
+    background: @SURFACE;
+    border: none;
+    selection-background-color: @ACCENT_SOFT;
+    selection-color: @TEXT;
+}
+
+QTableView::item {
+    padding: 6px 10px;
+    border-bottom: 1px solid #f1f5f9;
+}
+
+QHeaderView::section {
+    background: @SURFACE;
+    color: @TEXT_MUTED;
+    border: none;
+    border-bottom: 1px solid @BORDER;
+    padding: 6px 10px;
+    font-weight: 600;
+}
+
 QStatusBar {
     background: @SURFACE;
     border-top: 1px solid @BORDER;

@@ -8,6 +8,7 @@ from PySide6.QtWidgets import QApplication, QMessageBox
 
 from network_manager import APP_NAME, __version__, paths
 from network_manager.db import open_database
+from network_manager.services import Services
 from network_manager.ui import theme
 from network_manager.ui.main_window import MainWindow
 
@@ -44,7 +45,7 @@ def main() -> None:
         QMessageBox.critical(None, APP_NAME, f"Impossible d'ouvrir la base de données :\n{database_path}\n\n{exc}")
         sys.exit(1)
 
-    window = MainWindow(database_path)
+    window = MainWindow(database_path, Services.create(connection))
     window.show()
     exit_code = app.exec()  # Boucle d'événements Qt : tourne jusqu'à la fermeture de la fenêtre.
 

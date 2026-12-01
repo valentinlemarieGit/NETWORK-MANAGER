@@ -16,9 +16,13 @@ from PySide6.QtWidgets import (
 )
 
 from network_manager import APP_NAME, __version__
+from network_manager.services import Services
 from network_manager.ui import icons, theme
-from network_manager.ui.navigation import NAV_ITEMS
+from network_manager.ui.navigation import NAV_ITEMS, NavItem
+from network_manager.ui.pages.networks_page import NetworksPage
 from network_manager.ui.pages.placeholder_page import PlaceholderPage
+from network_manager.ui.pages.sites_page import SitesPage
+from network_manager.ui.pages.vlans_page import VlansPage
 
 
 class MainWindow(QMainWindow):
@@ -36,17 +40,18 @@ class MainWindow(QMainWindow):
     revient à changer l'index affiché, sans recréer les widgets (l'état est conservé).
     """
 
-    def __init__(self, database_path: Path, parent: QWidget | None = None) -> None:
+    def __init__(self, database_path: Path, services: Services, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.setWindowTitle(APP_NAME)
         self.resize(1280, 800)
-        self.setMinimumSize(960, 600)
+        self.setMinimumSize(1024, 640)
+        self._services = services
 
         self.navigation = self._build_navigation()
         self.page_title = QLabel(objectName="pageTitle")
         self.pages = QStackedWidget()
         for item in NAV_ITEMS:
-            self.pages.addWidget(PlaceholderPage(item))
+            self.pages.addWidget(self._create_page(item))
 
         central = QWidget()
         layout = QHBoxLayout(central)
@@ -64,6 +69,16 @@ class MainWindow(QMainWindow):
         self.navigation.setCurrentRow(0)
 
     # ------------------------------------------------------------------ construction
+
+    def _create_page(self, item: NavItem) -> QWidget:
+        """Associe chaque entrée du menu à sa page ; les modules à venir affichent un message."""
+        page_classes = {"sites": SitesPage, "networks": NetworksPage, "vlans": VlansPage}
+        page_class = page_classes.get(item.key)
+        if page_class is None:
+            return PlaceholderPage(item)
+        page = page_class(self._services)
+        page.message.connect(lambda text: self.statusBar().showMessage(text, 5000))
+        return page
 
     def _build_navigation(self) -> QListWidget:
         navigation = QListWidget(objectName="navigation")

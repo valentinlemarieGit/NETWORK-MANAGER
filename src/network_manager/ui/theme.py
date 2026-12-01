@@ -17,7 +17,10 @@ ACCENT_SOFT = "#eff6ff"
 def apply(app: QApplication) -> None:
     """Applique le style « Fusion » (identique sur tous les systèmes) puis notre feuille QSS."""
     app.setStyle("Fusion")
-    qss = files("network_manager").joinpath("resources", "theme.qss").read_text(encoding="utf-8")
+    resources = files("network_manager").joinpath("resources")
+    qss = resources.joinpath("theme.qss").read_text(encoding="utf-8")
+    # Les images d'une feuille QSS se désignent par un chemin de fichier (barres obliques « / »).
+    qss = qss.replace("@ICONS_DIR", str(resources.joinpath("icons")).replace("\\", "/"))
     # Les couleurs sont écrites une seule fois (ci-dessus) et injectées dans le QSS.
     for name, value in {
         "BACKGROUND": BACKGROUND,
