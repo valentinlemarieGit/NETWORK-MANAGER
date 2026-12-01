@@ -172,6 +172,12 @@ QPushButton:disabled {
     background: #1d4ed8;
 }
 
+#primaryButton:disabled {
+    background: #bfdbfe;
+    border-color: #bfdbfe;
+    color: white;
+}
+
 #segment {
     padding: 6px 12px;
 }

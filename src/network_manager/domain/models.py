@@ -132,6 +132,46 @@ _STATUS_LABELS = {
 }
 
 
+class MatchStatus(StrEnum):
+    """Résultat du rapprochement entre un appareil détecté et l'inventaire."""
+
+    NEW = "NEW"                  # MAC et IP inconnues : nouvel appareil
+    KNOWN = "KNOWN"              # MAC connue, même IP
+    IP_CHANGED = "IP_CHANGED"    # MAC connue, mais l'inventaire indique une autre IP
+    MAC_UNKNOWN = "MAC_UNKNOWN"  # IP connue dans l'inventaire, mais sans MAC renseignée
+    IP_CONFLICT = "IP_CONFLICT"  # IP connue avec une AUTRE MAC : à vérifier
+    MISSING = "MISSING"          # dans l'inventaire et la plage scannée, mais pas détecté
+
+    @property
+    def label(self) -> str:
+        return _MATCH_LABELS[self]
+
+
+_MATCH_LABELS = {
+    MatchStatus.NEW: "Nouveau",
+    MatchStatus.KNOWN: "Connu",
+    MatchStatus.IP_CHANGED: "IP modifiée",
+    MatchStatus.MAC_UNKNOWN: "MAC à compléter",
+    MatchStatus.IP_CONFLICT: "Conflit d'adresse",
+    MatchStatus.MISSING: "Non détecté",
+}
+
+
+@dataclass
+class Scan:
+    id: int | None
+    cidr: str
+    method: str
+    started_at: str
+    finished_at: str
+    status: str
+    addresses_scanned: int
+    hosts_found: int
+    site_id: int | None = None
+    site_name: str | None = None
+    interface_name: str | None = None
+
+
 @dataclass
 class NetworkInterface:
     id: int | None

@@ -138,6 +138,13 @@ class EquipmentRepository:
     def delete(self, equipment_id: int) -> None:
         self._conn.execute("DELETE FROM equipment WHERE id = ?", (equipment_id,))
 
+    def mark_seen(self, equipment_id: int, seen_at: str) -> None:
+        """Date de dernière détection : on ne garde que la plus récente."""
+        self._conn.execute(
+            "UPDATE equipment SET last_seen_at = ? WHERE id = ? AND (last_seen_at IS NULL OR last_seen_at < ?)",
+            (seen_at, equipment_id, seen_at),
+        )
+
     @staticmethod
     def _values(e: Equipment) -> tuple:
         return (e.name, e.type.value, e.status.value, e.manufacturer, e.model, e.serial_number,

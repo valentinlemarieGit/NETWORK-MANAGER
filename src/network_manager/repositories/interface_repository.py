@@ -54,6 +54,17 @@ class InterfaceRepository:
         rows = self._conn.execute(_SELECT + " WHERE i.network_id = ? ORDER BY i.ip_num", (network_id,)).fetchall()
         return [to_interface(row) for row in rows]
 
+    def list_in_range(self, start_ip: int, end_ip: int, site_id: int | None) -> list[NetworkInterface]:
+        """Interfaces dont l'IP est dans la plage, pour un site donné (équipement du site ou réseau
+        du site). Sans site, toutes les interfaces de la plage."""
+        rows = self._conn.execute(
+            _SELECT + """ WHERE i.ip_num BETWEEN :start AND :end
+                          AND (:site_id IS NULL OR e.site_id = :site_id OR n.site_id = :site_id)
+                          ORDER BY i.ip_num""",
+            {"start": start_ip, "end": end_ip, "site_id": site_id},
+        ).fetchall()
+        return [to_interface(row) for row in rows]
+
     def find_by_mac(self, mac: str, exclude_id: int | None = None) -> NetworkInterface | None:
         row = self._conn.execute(
             _SELECT + " WHERE i.mac_address = ? AND i.id IS NOT ?", (mac, exclude_id)

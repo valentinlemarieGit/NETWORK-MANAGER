@@ -7,9 +7,19 @@ réseaux, VLAN, découverte ARP du réseau local et cartographie logique.
 - Les données restent dans un seul fichier SQLite sur votre disque.
 - Fonctionne sans connexion Internet.
 
-> Projet en cours de développement — phase 4 terminée : inventaire des équipements.
+> Projet en cours de développement — phase 5 terminée : découverte réseau.
 
 ## Fonctionnalités disponibles
+
+- **Network Discovery** : détection des interfaces du PC, proposition de la plage à scanner,
+  scan ARP du réseau local **sans droits administrateur ni pilote** (fonction Windows
+  `SendARP`, 64 requêtes en parallèle), constructeur d'après la MAC (registre OUI de l'IEEE),
+  nom DNS inverse. Rapprochement avec l'inventaire : nouveau, connu, IP modifiée, MAC à
+  compléter, conflit d'adresse, non détecté. Import sélectif : rien n'est modifié sans action
+  de l'utilisateur.
+  - Garde-fous : plages privées uniquement, réseau local de la machine uniquement (ARP ne
+    traverse pas les routeurs), /22 maximum, annulation possible.
+  - Limites : ARP ne découvre ni les VLAN ni les équipements situés derrière un routeur.
 
 - **Cartographie logique** : vue globale (une carte par site avec ses réseaux et compteurs)
   et vue d'un site, où les équipements sont regroupés par réseau ou par VLAN. Zoom à la
@@ -68,6 +78,7 @@ Sauvegarder l'inventaire = copier le fichier `.db`. La variable d'environnement
 | Langage | Python 3.13 | Langage de référence de l'administration réseau |
 | Interface | PySide6 (Qt 6) | Framework d'applications de bureau professionnel |
 | Données | SQLite (module `sqlite3` standard) | Base complète dans un fichier, sans serveur |
+| Réseau | psutil, `ctypes` (API Windows `SendARP`) | Interfaces locales et scan ARP sans privilèges |
 | Tests | pytest, pytest-qt | Tests de la base et de l'interface |
 
 ## Architecture

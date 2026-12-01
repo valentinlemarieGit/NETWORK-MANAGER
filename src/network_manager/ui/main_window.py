@@ -19,6 +19,7 @@ from network_manager import APP_NAME, __version__
 from network_manager.services import Services
 from network_manager.ui import icons, theme
 from network_manager.ui.navigation import NAV_ITEMS, NavItem
+from network_manager.ui.pages.discovery_page import DiscoveryPage
 from network_manager.ui.pages.inventory_page import InventoryPage
 from network_manager.ui.pages.mapping_page import MappingPage
 from network_manager.ui.pages.networks_page import NetworksPage
@@ -76,6 +77,7 @@ class MainWindow(QMainWindow):
         """Associe chaque entrée du menu à sa page ; les modules à venir affichent un message."""
         page_classes = {
             "inventory": InventoryPage,
+            "discovery": DiscoveryPage,
             "sites": SitesPage,
             "networks": NetworksPage,
             "vlans": VlansPage,
@@ -131,6 +133,14 @@ class MainWindow(QMainWindow):
         return content
 
     # ------------------------------------------------------------------ comportement
+
+    def closeEvent(self, event) -> None:  # noqa: N802 (nom imposé par Qt)
+        """Avant de fermer : chaque page qui a un travail en cours (scan) l'arrête proprement."""
+        for index in range(self.pages.count()):
+            shutdown = getattr(self.pages.widget(index), "shutdown", None)
+            if shutdown:
+                shutdown()
+        super().closeEvent(event)
 
     def _show_page(self, index: int) -> None:
         if index < 0:

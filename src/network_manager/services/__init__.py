@@ -5,6 +5,7 @@ une transaction."""
 import sqlite3
 from dataclasses import dataclass
 
+from network_manager.services.discovery_service import DiscoveryService
 from network_manager.services.equipment_service import EquipmentService
 from network_manager.services.mapping_service import MappingService
 from network_manager.services.network_service import NetworkService
@@ -21,8 +22,10 @@ class Services:
     networks: NetworkService
     equipment: EquipmentService
     mapping: MappingService
+    discovery: DiscoveryService
 
     @classmethod
     def create(cls, conn: sqlite3.Connection) -> "Services":
-        return cls(SiteService(conn), VlanService(conn), NetworkService(conn), EquipmentService(conn),
-                   MappingService(conn))
+        equipment = EquipmentService(conn)
+        return cls(SiteService(conn), VlanService(conn), NetworkService(conn), equipment,
+                   MappingService(conn), DiscoveryService(conn, equipment))
