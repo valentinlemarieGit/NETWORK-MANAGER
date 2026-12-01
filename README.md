@@ -206,6 +206,10 @@ Outils :
 
 ## Évolutions envisagées
 
+- **Optimisation de l'import / export CSV** : un fichier pour les équipements et un fichier
+  distinct pour les interventions, afin d'exporter, d'archiver ou de réimporter l'historique
+  des interventions indépendamment de l'inventaire (chaque intervention rattachée à son
+  équipement).
 - **Topologie physique via SNMP / LLDP** : interroger les switchs pour connaître les liens réels
   et les VLAN (l'interface `DiscoveryProvider` est prévue pour accueillir d'autres méthodes).
 - Découverte complémentaire : IPv6 (NDP), mDNS / SSDP pour de meilleurs noms d'appareils.
