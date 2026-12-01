@@ -2,8 +2,10 @@
 
 import logging
 import sys
+from importlib.resources import files
 from logging.handlers import RotatingFileHandler
 
+from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import QApplication, QMessageBox
 
 from network_manager import APP_NAME, __version__, paths
@@ -35,6 +37,7 @@ def main() -> None:
     app = QApplication(sys.argv)
     app.setApplicationName(APP_NAME)
     app.setApplicationVersion(__version__)
+    app.setWindowIcon(QIcon(str(files("network_manager").joinpath("resources", "app.png"))))
     theme.apply(app)
 
     database_path = paths.database_path()

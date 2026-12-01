@@ -1,6 +1,18 @@
-from PySide6.QtWidgets import QComboBox, QHBoxLayout, QLabel, QPushButton, QWidget
+from PySide6.QtWidgets import (
+    QComboBox,
+    QFileDialog,
+    QHBoxLayout,
+    QLabel,
+    QMenu,
+    QMessageBox,
+    QPushButton,
+    QToolButton,
+    QWidget,
+)
 
+from network_manager.domain.errors import DomainError
 from network_manager.domain.models import Equipment, EquipmentStatus, EquipmentType
+from network_manager.ui.dialogs.csv_import_dialog import CsvImportDialog
 from network_manager.repositories.equipment_repository import EquipmentFilter
 from network_manager.services import Services
 from network_manager.ui.dialogs.equipment_dialog import EquipmentDialog
@@ -113,6 +125,47 @@ class InventoryPage(CrudPage):
 
     def action_buttons(self) -> list[QPushButton]:
         return [self.sheet_button]
+
+    def add_toolbar_widgets(self, toolbar: QHBoxLayout) -> None:
+        """Bouton « CSV » avec un menu : export, import, modèle."""
+        button = QToolButton(text="CSV")
+        button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        menu = QMenu(button)
+        menu.addAction("Exporter l'inventaire…", self.export_csv)
+        menu.addAction("Importer un fichier CSV…", self.import_csv)
+        menu.addSeparator()
+        menu.addAction("Enregistrer le modèle CSV…", self.save_template)
+        button.setMenu(menu)
+        toolbar.addWidget(button)
+
+    # ------------------------------------------------------------------ CSV
+
+    def export_csv(self) -> None:
+        path, _ = QFileDialog.getSaveFileName(self, "Exporter l'inventaire", "inventaire.csv", "Fichiers CSV (*.csv)")
+        if path:
+            count = self._services.csv.export(path)
+            self.message.emit(f"{count} équipement(s) exporté(s) dans {path}")
+
+    def save_template(self) -> None:
+        path, _ = QFileDialog.getSaveFileName(self, "Modèle CSV", "modele-inventaire.csv", "Fichiers CSV (*.csv)")
+        if path:
+            self._services.csv.write_template(path)
+            self.message.emit(f"Modèle enregistré : {path}")
+
+    def import_csv(self) -> None:
+        path, _ = QFileDialog.getOpenFileName(self, "Importer un fichier CSV", "", "Fichiers CSV (*.csv);;Tous (*)")
+        if not path:
+            return
+        try:
+            preview = self._services.csv.preview(path)
+        except DomainError as exc:
+            QMessageBox.warning(self, "Fichier illisible", str(exc))
+            return
+        dialog = CsvImportDialog(self._services, preview, self)
+        dialog.exec()
+        if dialog.created:
+            self.message.emit(f"{dialog.created} équipement(s) importé(s) depuis {path}")
+            self.refresh()
 
     def activate(self, obj: Equipment) -> None:
         self.open_sheet(obj)

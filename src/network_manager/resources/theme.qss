@@ -188,6 +188,37 @@ QPushButton:disabled {
     color: white;
 }
 
+QToolButton {
+    background: @SURFACE;
+    border: 1px solid @BORDER;
+    border-radius: 6px;
+    padding: 6px 14px;
+}
+
+QToolButton:hover {
+    background: @BACKGROUND;
+}
+
+QToolButton::menu-indicator {
+    image: none;
+}
+
+QMenu {
+    background: @SURFACE;
+    border: 1px solid @BORDER;
+    padding: 4px;
+}
+
+QMenu::item {
+    padding: 6px 18px;
+    border-radius: 4px;
+}
+
+QMenu::item:selected {
+    background: @ACCENT_SOFT;
+    color: @ACCENT;
+}
+
 #segment {
     padding: 6px 12px;
 }

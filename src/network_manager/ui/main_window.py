@@ -25,7 +25,7 @@ from network_manager.ui.pages.interventions_page import InterventionsPage
 from network_manager.ui.pages.inventory_page import InventoryPage
 from network_manager.ui.pages.mapping_page import MappingPage
 from network_manager.ui.pages.networks_page import NetworksPage
-from network_manager.ui.pages.placeholder_page import PlaceholderPage
+from network_manager.ui.pages.settings_page import SettingsPage
 from network_manager.ui.pages.sites_page import SitesPage
 from network_manager.ui.pages.vlans_page import VlansPage
 
@@ -76,26 +76,24 @@ class MainWindow(QMainWindow):
     # ------------------------------------------------------------------ construction
 
     def _create_page(self, item: NavItem) -> QWidget:
-        """Associe chaque entrée du menu à sa page ; les modules à venir affichent un message."""
+        """Associe chaque entrée du menu à sa page."""
         page_classes = {
+            "dashboard": DashboardPage,
             "inventory": InventoryPage,
-            "interventions": InterventionsPage,
             "discovery": DiscoveryPage,
             "sites": SitesPage,
             "networks": NetworksPage,
             "vlans": VlansPage,
+            "mapping": MappingPage,
+            "interventions": InterventionsPage,
+            "settings": SettingsPage,
         }
-        if item.key == "mapping":
-            return MappingPage(self._services)
-        if item.key == "dashboard":
-            page = DashboardPage(self._services)
+        page = page_classes[item.key](self._services)
+        # Signaux optionnels : message pour la barre d'état, navigation vers une autre page.
+        if hasattr(page, "message"):
+            page.message.connect(lambda text: self.statusBar().showMessage(text, 5000))
+        if hasattr(page, "navigate"):
             page.navigate.connect(self.show_page)
-            return page
-        page_class = page_classes.get(item.key)
-        if page_class is None:
-            return PlaceholderPage(item)
-        page = page_class(self._services)
-        page.message.connect(lambda text: self.statusBar().showMessage(text, 5000))
         return page
 
     def _build_navigation(self) -> QListWidget:

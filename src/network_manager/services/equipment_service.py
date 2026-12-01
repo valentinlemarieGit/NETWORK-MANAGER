@@ -150,12 +150,14 @@ class EquipmentService:
 
     # ------------------------------------------------------------------ équipements
 
-    def create(self, data: EquipmentInput, primary: InterfaceInput | None = None,
-               source: ChangeSource = ChangeSource.MANUAL) -> Equipment:
-        """Crée l'équipement et, si elle est renseignée, son interface principale,
-        dans UNE transaction : soit tout est enregistré, soit rien."""
-        # On valide l'équipement ET l'interface avant de signaler les erreurs : l'utilisateur
-        # voit tous les champs à corriger en une seule fois.
+    def validate_new(self, data: EquipmentInput,
+                     primary: InterfaceInput | None = None) -> tuple[Equipment, NetworkInterface | None]:
+        """Valide un nouvel équipement (et son interface principale) SANS rien enregistrer.
+
+        Utilisé par create() et par l'aperçu de l'import CSV : les deux appliquent exactement
+        les mêmes règles. L'équipement ET l'interface sont validés avant de signaler les
+        erreurs, pour que l'utilisateur voie tous les champs à corriger en une seule fois.
+        """
         errors: dict[str, str] = {}
         equipment = interface = None
         try:
@@ -169,7 +171,13 @@ class EquipmentService:
                 errors.update(exc.errors)
         if errors:
             raise ValidationError(errors)
+        return equipment, interface
 
+    def create(self, data: EquipmentInput, primary: InterfaceInput | None = None,
+               source: ChangeSource = ChangeSource.MANUAL) -> Equipment:
+        """Crée l'équipement et, si elle est renseignée, son interface principale,
+        dans UNE transaction : soit tout est enregistré, soit rien."""
+        equipment, interface = self.validate_new(data, primary)
         with self._conn:
             equipment_id = self._equipment.insert(equipment)
             self._history.insert(equipment_id, "Équipement", None, "créé", source)
