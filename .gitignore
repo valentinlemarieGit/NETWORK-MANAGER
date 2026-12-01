@@ -1,0 +1,21 @@
+# Environnement Python
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Construction de l'exécutable
+build/
+dist/
+*.spec
+
+# Données locales (ne jamais publier un inventaire réel)
+*.db
+*.db-journal
+
+# IDE / OS
+.idea/
+.vscode/
+.claude/settings.local.json
+Thumbs.db
+.DS_Store

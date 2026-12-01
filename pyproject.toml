@@ -1,0 +1,32 @@
+[project]
+name = "network-manager"
+version = "0.1.0"
+description = "Outil local d'inventaire, de découverte ARP et de cartographie réseau"
+readme = "README.md"
+authors = [
+    { name = "valentinlemarieGit", email = "valentin.lemarie@gmail.com" }
+]
+requires-python = ">=3.13"
+dependencies = [
+    # Qt pour Python : widgets (essentials) + graphiques QtCharts et SVG (addons).
+    # On évite le méta-paquet "pyside6" qui embarque aussi Qt WebEngine (~130 Mo inutiles).
+    "pyside6-addons>=6.12.1",
+    "pyside6-essentials>=6.12.1",
+]
+
+[project.scripts]
+network-manager = "network_manager.app:main"
+
+[build-system]
+requires = ["uv_build>=0.13.10,<0.14.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+    "pytest-qt>=4.5.0",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+qt_api = "pyside6"

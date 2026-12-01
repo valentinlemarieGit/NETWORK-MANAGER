@@ -1,0 +1,85 @@
+/* Feuille de style Qt. Les mots @NOM sont remplacés par les couleurs de ui/theme.py. */
+
+QWidget {
+    color: @TEXT;
+    font-size: 10pt;
+}
+
+QMainWindow, #content {
+    background: @BACKGROUND;
+}
+
+/* ---------- Barre latérale ---------- */
+#sidebar {
+    background: @SURFACE;
+    border-right: 1px solid @BORDER;
+}
+
+#brand {
+    font-size: 11pt;
+    font-weight: 600;
+    padding: 4px 6px 12px 6px;
+}
+
+#navigation {
+    background: transparent;
+    border: none;
+    outline: none;
+}
+
+#navigation::item {
+    padding: 8px 10px;
+    margin: 1px 0;
+    border-radius: 6px;
+    color: @TEXT_MUTED;
+}
+
+#navigation::item:hover {
+    background: @BACKGROUND;
+    color: @TEXT;
+}
+
+#navigation::item:selected {
+    background: @ACCENT_SOFT;
+    color: @ACCENT;
+    font-weight: 600;
+}
+
+/* ---------- En-tête de page ---------- */
+#header {
+    background: @SURFACE;
+    border-bottom: 1px solid @BORDER;
+}
+
+#pageTitle {
+    font-size: 13pt;
+    font-weight: 600;
+}
+
+/* ---------- Cartes et textes ---------- */
+#card {
+    background: @SURFACE;
+    border: 1px solid @BORDER;
+    border-radius: 10px;
+}
+
+#cardTitle {
+    font-size: 12pt;
+    font-weight: 600;
+}
+
+#muted {
+    color: @TEXT_MUTED;
+}
+
+QStatusBar {
+    background: @SURFACE;
+    border-top: 1px solid @BORDER;
+    color: @TEXT_MUTED;
+}
+
+QStatusBar QLabel {
+    color: @TEXT_MUTED;
+    font-size: 9pt;
+    padding: 0 8px;
+}
