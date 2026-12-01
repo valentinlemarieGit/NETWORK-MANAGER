@@ -1,8 +1,20 @@
 from __future__ import annotations
 
-from PySide6.QtWidgets import QComboBox, QHBoxLayout, QLabel, QPushButton, QWidget
+from PySide6.QtWidgets import (
+    QComboBox,
+    QFileDialog,
+    QHBoxLayout,
+    QLabel,
+    QMenu,
+    QMessageBox,
+    QPushButton,
+    QToolButton,
+    QWidget,
+)
 
+from network_manager.domain.errors import DomainError
 from network_manager.domain.models import Intervention, InterventionResult, InterventionType
+from network_manager.ui.dialogs.csv_import_dialog import INTERVENTION_COLUMNS, CsvImportDialog
 from network_manager.repositories.intervention_repository import InterventionFilter
 from network_manager.services import Services
 from network_manager.ui.dialogs.equipment_sheet import EquipmentSheet
@@ -54,6 +66,56 @@ class InterventionsPage(CrudPage):
             Column("Description", lambda i: _first_line(i.description)),
         ]
 
+    def add_toolbar_widgets(self, toolbar: QHBoxLayout) -> None:
+        """Bouton « CSV » : les interventions ont leur propre fichier, distinct des équipements."""
+        button = QToolButton(text="CSV")
+        button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        menu = QMenu(button)
+        menu.addAction("Exporter les interventions affichées…", self.export_csv)
+        menu.addAction("Importer des interventions…", self.import_csv)
+        menu.addSeparator()
+        menu.addAction("Enregistrer le modèle CSV des interventions…", self.save_template)
+        button.setMenu(menu)
+        toolbar.addWidget(button)
+
+    def _criteria(self) -> InterventionFilter:
+        return InterventionFilter(
+            site_id=self.site_filter.site_id(),
+            type=combo.value(self.type_filter),
+            result=combo.value(self.result_filter),
+        )
+
+    def export_csv(self) -> None:
+        path, _ = QFileDialog.getSaveFileName(self, "Exporter les interventions", "interventions.csv",
+                                              "Fichiers CSV (*.csv)")
+        if path:
+            count = self._services.intervention_csv.export(path, self._criteria())
+            self.message.emit(f"{count} intervention(s) exportée(s) dans {path}")
+
+    def save_template(self) -> None:
+        path, _ = QFileDialog.getSaveFileName(self, "Modèle CSV des interventions", "modele-interventions.csv",
+                                              "Fichiers CSV (*.csv)")
+        if path:
+            self._services.intervention_csv.write_template(path)
+            self.message.emit(f"Modèle enregistré : {path}")
+
+    def import_csv(self) -> None:
+        path, _ = QFileDialog.getOpenFileName(self, "Importer des interventions", "",
+                                              "Fichiers CSV (*.csv);;Tous (*)")
+        if not path:
+            return
+        try:
+            preview = self._services.intervention_csv.preview(path)
+        except DomainError as exc:
+            QMessageBox.warning(self, "Fichier illisible", str(exc))
+            return
+        dialog = CsvImportDialog(preview, INTERVENTION_COLUMNS, self._services.intervention_csv.apply,
+                                 "Importer des interventions (CSV)", self)
+        dialog.exec()
+        if dialog.created:
+            self.message.emit(f"{dialog.created} intervention(s) importée(s) depuis {path}")
+            self.refresh()
+
     def filter_bar(self) -> QWidget:
         bar = QWidget()
         layout = QHBoxLayout(bar)
@@ -72,11 +134,7 @@ class InterventionsPage(CrudPage):
         self.site_filter.reload()
 
     def fetch(self) -> list[Intervention]:
-        return self._services.interventions.list(InterventionFilter(
-            site_id=self.site_filter.site_id(),
-            type=combo.value(self.type_filter),
-            result=combo.value(self.result_filter),
-        ))
+        return self._services.interventions.list(self._criteria())
 
     def create_dialog(self, obj: Intervention | None) -> InterventionDialog:
         return InterventionDialog(self._services, obj, parent=self)

@@ -30,7 +30,7 @@ Windows locale, sans serveur ni base de données à installer.
 | **Network Discovery** | Scan ARP du réseau local **sans droits administrateur**, constructeur d'après la MAC, nom DNS, **rapprochement avec l'inventaire** et import sélectif. |
 | **Sites, réseaux, VLAN** | Validation CIDR, sous-réseaux, détection des chevauchements, calcul du masque, de la diffusion et de la plage d'hôtes. |
 | **Cartographie** | Vue logique site → réseau / VLAN → équipements, zoomable et cliquable. Aucun câblage n'est inventé. |
-| **Interventions** | Suivi des opérations, et **historique automatique** de chaque modification (champ, avant, après, origine). |
+| **Interventions** | Suivi des opérations, et **historique automatique** de chaque modification (champ, avant, après, origine). Import / export CSV dans un fichier distinct de l'inventaire. |
 | **Paramètres** | Emplacement et sauvegarde à chaud de la base, informations de version. |
 
 <table>
@@ -99,8 +99,23 @@ Rien n'est envoyé sur Internet.
 5. Compléter l'inventaire (emplacement, modèle…) depuis la **fiche** de chaque équipement.
 6. Suivre l'infrastructure avec le **tableau de bord**, la **cartographie** et les **interventions**.
 
-Un inventaire existant peut aussi être importé depuis un fichier CSV (menu **CSV** de
-l'inventaire, modèle téléchargeable) : chaque ligne est validée avant l'import.
+### Import et export CSV
+
+Deux fichiers distincts, chacun avec son modèle téléchargeable (menu **CSV** de la page
+concernée) :
+
+| Fichier | Page | Une ligne = | Colonnes principales |
+|---|---|---|---|
+| Équipements | Inventaire | un équipement et son interface principale | nom, type, statut, site, adresse IP, adresse MAC… |
+| Interventions | Interventions | une intervention | équipement, site, numéro de série, date, type, description, technicien, résultat |
+
+- Chaque ligne est **validée avant l'import** (aperçu avec les erreurs ligne par ligne), avec
+  les mêmes règles que les formulaires ; seules les lignes valides sont importées.
+- Une intervention est rattachée à son équipement **par son nom** ; le site et le numéro de
+  série permettent de distinguer deux équipements homonymes. Une référence ambiguë est
+  refusée plutôt que rattachée au hasard.
+- Les doublons sont détectés, avec la base comme à l'intérieur du fichier.
+- Format compatible Excel : séparateur `;`, UTF-8 avec BOM ; dates `AAAA-MM-JJ` ou `JJ/MM/AAAA`.
 
 ## Architecture et choix techniques
 
@@ -110,7 +125,7 @@ l'inventaire, modèle téléchargeable) : chaque ligne est validée avant l'impo
 | Interface | PySide6 (Qt 6), QtCharts | Framework d'applications de bureau professionnel (modèle / vue, scène graphique) |
 | Données | SQLite (`sqlite3` standard) | Base relationnelle complète dans un fichier : aucun serveur |
 | Réseau | `ctypes` + API Windows `SendARP`, `psutil` | Scan ARP sans privilèges ni pilote de capture |
-| Tests | pytest, pytest-qt | 181 tests : règles métier, base, interface |
+| Tests | pytest, pytest-qt | 197 tests : règles métier, base, interface |
 | Distribution | uv, PyInstaller | Environnement reproductible (`uv.lock`), exécutable autonome |
 
 ### Organisation en couches
@@ -194,7 +209,7 @@ signalées car elles peuvent changer.
 ## Développement
 
 ```powershell
-uv run pytest             # 181 tests (aucun paquet réseau envoyé : réseau simulé)
+uv run pytest             # 197 tests (aucun paquet réseau envoyé : réseau simulé)
 uv run network-manager    # lancer l'application
 .\build.ps1               # construire dist\NetworkManager-<version>-windows.zip
 ```
@@ -206,10 +221,6 @@ Outils :
 
 ## Évolutions envisagées
 
-- **Optimisation de l'import / export CSV** : un fichier pour les équipements et un fichier
-  distinct pour les interventions, afin d'exporter, d'archiver ou de réimporter l'historique
-  des interventions indépendamment de l'inventaire (chaque intervention rattachée à son
-  équipement).
 - **Topologie physique via SNMP / LLDP** : interroger les switchs pour connaître les liens réels
   et les VLAN (l'interface `DiscoveryProvider` est prévue pour accueillir d'autres méthodes).
 - Découverte complémentaire : IPv6 (NDP), mDNS / SSDP pour de meilleurs noms d'appareils.

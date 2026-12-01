@@ -63,7 +63,7 @@ class InterventionService:
         return self._interventions.technicians()
 
     def create(self, data: InterventionInput) -> Intervention:
-        intervention = self._validate(data)
+        intervention = self.validate(data)
         with self._conn:
             intervention_id = self._interventions.insert(intervention)
         log.info("Intervention enregistrée sur l'équipement %d", intervention.equipment_id)
@@ -71,7 +71,7 @@ class InterventionService:
 
     def update(self, intervention_id: int, data: InterventionInput) -> Intervention:
         self.get(intervention_id)
-        intervention = self._validate(data)
+        intervention = self.validate(data)
         intervention.id = intervention_id
         with self._conn:
             self._interventions.update(intervention)
@@ -110,7 +110,12 @@ class InterventionService:
             entries.append(TimelineEntry("modification", h.changed_at, h.field, detail, h.source.label))
         return sorted(entries, key=lambda e: e.moment, reverse=True)
 
-    def _validate(self, data: InterventionInput) -> Intervention:
+    def exists(self, intervention: Intervention) -> bool:
+        """Une intervention identique (même équipement, date, type et description) existe-t-elle ?"""
+        return self._interventions.exists(intervention)
+
+    def validate(self, data: InterventionInput) -> Intervention:
+        """Valide une saisie SANS l'enregistrer (formulaire et import CSV appliquent les mêmes règles)."""
         errors: dict[str, str] = {}
         if data.equipment_id is None or self._equipment.get(data.equipment_id) is None:
             errors["equipment_id"] = "Choisissez l'équipement concerné"

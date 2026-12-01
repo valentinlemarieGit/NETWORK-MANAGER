@@ -1,9 +1,15 @@
-"""Aperçu d'un import CSV : chaque ligne validée, avec ses erreurs, avant tout enregistrement."""
+"""Aperçu d'un import CSV : chaque ligne validée, avec ses erreurs, avant tout enregistrement.
+
+La fenêtre est générique : elle sert à l'import des équipements comme à celui des
+interventions. L'appelant fournit les colonnes à afficher et l'action d'import.
+"""
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from pathlib import Path
 
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QDialog,
@@ -15,18 +21,35 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from network_manager.services import Services
-from network_manager.services.csv_service import ImportPreview
+from network_manager.services.csv_format import ImportPreview
 from network_manager.ui.widgets.table_model import Column, ObjectTableModel
+
+EQUIPMENT_COLUMNS = [
+    Column("Nom", lambda r: r.values.get("nom"), bold=True),
+    Column("Type", lambda r: r.values.get("type")),
+    Column("Site", lambda r: r.values.get("site")),
+    Column("Adresse IP", lambda r: r.values.get("adresse_ip"), monospace=True),
+    Column("Adresse MAC", lambda r: r.values.get("adresse_mac"), monospace=True),
+]
+
+INTERVENTION_COLUMNS = [
+    Column("Équipement", lambda r: r.values.get("equipement"), bold=True),
+    Column("Site", lambda r: r.values.get("site")),
+    Column("Date", lambda r: r.values.get("date")),
+    Column("Type", lambda r: r.values.get("type")),
+    Column("Description", lambda r: (r.values.get("description") or "")[:60]),
+]
 
 
 class CsvImportDialog(QDialog):
-    def __init__(self, services: Services, preview: ImportPreview, parent: QWidget | None = None) -> None:
+    def __init__(self, preview: ImportPreview, columns: list[Column],
+                 apply: Callable[[ImportPreview], tuple[int, list[str]]],
+                 title: str = "Importer un fichier CSV", parent: QWidget | None = None) -> None:
         super().__init__(parent)
-        self.setWindowTitle("Importer un fichier CSV")
-        self.setMinimumSize(980, 520)
-        self._services = services
+        self.setWindowTitle(title)
+        self.setMinimumSize(1000, 520)
         self._preview = preview
+        self._apply = apply
         self.created = 0
         self.errors: list[str] = []
 
@@ -42,11 +65,7 @@ class CsvImportDialog(QDialog):
 
         model = ObjectTableModel([
             Column("Ligne", lambda r: r.line, align_right=True),
-            Column("Nom", lambda r: r.values.get("nom"), bold=True),
-            Column("Type", lambda r: r.values.get("type")),
-            Column("Site", lambda r: r.values.get("site")),
-            Column("Adresse IP", lambda r: r.values.get("adresse_ip"), monospace=True),
-            Column("Adresse MAC", lambda r: r.values.get("adresse_mac"), monospace=True),
+            *columns,
             Column("Vérification", lambda r: "Valide" if r.ok else " · ".join(r.errors),
                    color=lambda r: "#15803d" if r.ok else "#b91c1c"),
         ], self)
@@ -54,11 +73,12 @@ class CsvImportDialog(QDialog):
         table = QTableView()
         table.setModel(model)
         table.setSelectionMode(QAbstractItemView.SelectionMode.NoSelection)
+        table.setFocusPolicy(Qt.FocusPolicy.NoFocus)  # lecture seule : pas de cadre de focus
         table.setShowGrid(False)
         table.verticalHeader().hide()
-        table.horizontalHeader().setStretchLastSection(True)
-        table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
-        table.horizontalHeader().setSectionResizeMode(6, QHeaderView.ResizeMode.Stretch)
+        header = table.horizontalHeader()
+        header.setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
+        header.setSectionResizeMode(model.columnCount() - 1, QHeaderView.ResizeMode.Stretch)
 
         self.error_label = QLabel(objectName="formError")
         self.error_label.setWordWrap(True)
@@ -83,10 +103,10 @@ class CsvImportDialog(QDialog):
         layout.addWidget(buttons)
 
     def submit(self) -> None:
-        self.created, self.errors = self._services.csv.apply(self._preview)
+        self.created, self.errors = self._apply(self._preview)
         if self.errors:
             # Cas rare : un doublon apparu entre l'aperçu et l'import. On l'affiche sans fermer.
-            self.error_label.setText(f"{self.created} équipement(s) importé(s). Erreurs :\n" + "\n".join(self.errors))
+            self.error_label.setText(f"{self.created} ligne(s) importée(s). Erreurs :\n" + "\n".join(self.errors))
             self.error_label.show()
             self.import_button.setEnabled(False)
             return

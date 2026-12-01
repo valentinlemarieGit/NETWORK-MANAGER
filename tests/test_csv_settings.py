@@ -60,7 +60,7 @@ def test_preview_accepts_labels_codes_and_comma_separator(services, albi, lan, t
                             "AP-01,Point d'accès Wi-Fi,,ALB,192.168.1.30,\n")
     preview = services.csv.preview(path)
     assert [row.ok for row in preview.rows] == [True, True]
-    assert preview.rows[1].equipment.status == S.TO_IDENTIFY  # statut vide : « À identifier »
+    assert preview.rows[1].data.equipment.status == S.TO_IDENTIFY  # statut vide : « À identifier »
 
 
 def test_preview_reports_errors_per_line(services, albi, lan, tmp_path):

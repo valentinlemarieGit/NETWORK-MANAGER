@@ -63,6 +63,14 @@ class InterventionRepository:
         row = self._conn.execute(_SELECT + " WHERE iv.id = ?", (intervention_id,)).fetchone()
         return _to_intervention(row) if row else None
 
+    def exists(self, i: Intervention) -> bool:
+        row = self._conn.execute(
+            """SELECT 1 FROM intervention
+               WHERE equipment_id = ? AND performed_on = ? AND type = ? AND description = ?""",
+            (i.equipment_id, i.performed_on, i.type.value, i.description),
+        ).fetchone()
+        return row is not None
+
     def technicians(self) -> list[str]:
         """Noms déjà saisis, pour l'autocomplétion du formulaire."""
         rows = self._conn.execute(

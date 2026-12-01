@@ -10,6 +10,7 @@ from network_manager.repositories.site_repository import SiteRepository
 from network_manager.services.csv_service import CsvService
 from network_manager.services.discovery_service import DiscoveryService
 from network_manager.services.equipment_service import EquipmentService
+from network_manager.services.intervention_csv_service import InterventionCsvService
 from network_manager.services.intervention_service import InterventionService
 from network_manager.services.mapping_service import MappingService
 from network_manager.services.network_service import NetworkService
@@ -32,13 +33,18 @@ class Services:
     stats: StatsService
     interventions: InterventionService
     csv: CsvService
+    """Import / export CSV des équipements."""
     settings: SettingsService
+    intervention_csv: InterventionCsvService
+    """Import / export CSV des interventions (fichier distinct)."""
 
     @classmethod
     def create(cls, conn: sqlite3.Connection) -> "Services":
         equipment = EquipmentService(conn)
+        interventions = InterventionService(conn)
         return cls(SiteService(conn), VlanService(conn), NetworkService(conn), equipment,
                    MappingService(conn), DiscoveryService(conn, equipment), StatsService(conn),
-                   InterventionService(conn),
+                   interventions,
                    CsvService(equipment, EquipmentRepository(conn), SiteRepository(conn)),
-                   SettingsService(conn))
+                   SettingsService(conn),
+                   InterventionCsvService(interventions, EquipmentRepository(conn), SiteRepository(conn)))
