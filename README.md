@@ -27,12 +27,13 @@ de données à installer.
 | Module | Ce qu'il fait |
 |---|---|
 | **Tableau de bord** | Indicateurs (sites, réseaux, VLAN, équipements, actifs et inconnus au dernier scan) ; répartition par site, type, VLAN et réseau ; évolution des appareils détectés au fil des scans. |
-| **Inventaire** | Équipements et **interfaces multiples** (IP, MAC, réseau, VLAN). Le réseau d'une interface est **déduit de son IP**, son VLAN de celui du réseau. Filtres, fiche détaillée, import / export CSV. |
-| **Network Discovery** | Scan ARP du réseau local **sans droits administrateur**, constructeur d'après la MAC, nom DNS, **rapprochement avec l'inventaire** et import sélectif. **Scans automatiques** (toutes les 15 min à 4 h) avec alerte quand un nouvel appareil apparaît. |
+| **Inventaire** | Équipements et **interfaces multiples** (IPv4, **plusieurs adresses IPv6**, MAC, réseau, VLAN). Le réseau d'une interface est **déduit de son IP**, son VLAN de celui du réseau. Filtres, fiche détaillée, import / export CSV. |
+| **Network Discovery** | Scan ARP du réseau local **sans droits administrateur**, constructeur d'après la MAC, nom DNS, **adresses IPv6** (table des voisins du système), **rapprochement avec l'inventaire** et import sélectif. **Scans automatiques** (toutes les 15 min à 4 h) avec alerte quand un nouvel appareil apparaît. |
 | **Sites, réseaux, VLAN** | Validation CIDR, sous-réseaux, détection des chevauchements, calcul du masque, de la diffusion et de la plage d'hôtes. |
 | **Cartographie** | Vue logique site → réseau / VLAN → équipements, zoomable et cliquable, **câbles découverts par LLDP** (lus par SNMP sur les switchs) avec le port de chaque côté. Aucun câblage n'est inventé. **Export PDF.** |
 | **Interventions** | Suivi des opérations, et **historique automatique** de chaque modification (champ, avant, après, origine). Import / export CSV dans un fichier distinct de l'inventaire. |
 | **Fiche équipement** | Identification, interfaces, câbles, historique ; **export PDF**. |
+| **Import / Export** | Tous les échanges de fichiers sur une page : CSV des équipements et CSV des interventions (**deux fichiers distincts**), cartographie en PDF (vue générale ou site choisi). |
 | **Paramètres** | **Thème clair, sombre ou selon Windows**, emplacement et sauvegarde à chaud de la base, informations de version. |
 
 <table>
@@ -113,8 +114,8 @@ Rien n'est envoyé sur Internet.
 
 ### Import et export CSV
 
-Deux fichiers distincts, chacun avec son modèle téléchargeable (menu **CSV** de la page
-concernée) :
+Deux fichiers distincts, chacun avec son modèle téléchargeable, depuis la page
+**Import / Export** ou le menu **CSV** de la page concernée :
 
 | Fichier | Page | Une ligne = | Colonnes principales |
 |---|---|---|---|
@@ -139,7 +140,7 @@ concernée) :
 | Réseau | `ctypes` + API Windows `SendARP`, `psutil` | Scan ARP sans privilèges ni pilote de capture |
 | SNMP | pysnmp (v2c, lecture seule) | Lecture standard de la table LLDP-MIB, quel que soit le constructeur |
 | PDF | `QPdfWriter`, `QTextDocument` (Qt) | Export vectoriel sans dépendance supplémentaire |
-| Tests | pytest, pytest-qt | 227 tests : règles métier, base, interface, vrai agent SNMP local |
+| Tests | pytest, pytest-qt | 249 tests : règles métier, base, interface, vrai agent SNMP local |
 | Distribution | uv, PyInstaller | Environnement reproductible (`uv.lock`), exécutable autonome |
 
 ### Organisation en couches
@@ -225,9 +226,24 @@ signalées car elles peuvent changer.
   Une plage située derrière un routeur est refusée, car le système répondrait avec la MAC
   du routeur pour toutes les adresses.
 - Les VLAN ne sont pas découverts : ils sont saisis manuellement.
+- Les réseaux déclarés (plages, sous-réseaux) sont en IPv4 ; les adresses IPv6 sont enregistrées
+  sur les interfaces, sans préfixe IPv6 déclaré par site.
 - Sans LLDP, la cartographie reste **logique** (appartenance aux réseaux et VLAN) : seuls
   les câbles réellement annoncés par LLDP sont dessinés, jamais supposés.
 - Le scan est disponible sous Windows (et Linux via la table ARP du système).
+
+### IPv6
+
+Un réseau IPv6 /64 compte plus de 18 milliards de milliards d'adresses : on ne peut pas le
+balayer comme un /24 en IPv4. Après le scan ARP, l'application lit donc la **table des voisins
+IPv6** du système (NDP, l'équivalent IPv6 d'ARP, via l'API Windows `GetIpNetTable2`), sans rien
+envoyer sur le réseau, et rattache chaque adresse IPv6 à l'appareil qui a la **même MAC**.
+
+- Seuls les appareils ayant récemment communiqué en IPv6 avec le PC y figurent (la box, presque toujours).
+- À l'import, les adresses publiques et privées (ULA) sont enregistrées ; les adresses locales
+  au lien (`fe80::`) sont affichées mais pas enregistrées, car elles ne servent qu'au segment local.
+- Une interface peut avoir plusieurs adresses IPv6 ; une adresse publique ne peut appartenir
+  qu'à un seul équipement.
 
 ### Scans automatiques
 
@@ -251,7 +267,7 @@ par sa MAC, son adresse d'administration ou son nom. Un voisin inconnu est signa
 ## Développement
 
 ```powershell
-uv run pytest             # 227 tests (réseau et SNMP simulés ; un agent SNMP local sur 127.0.0.1)
+uv run pytest             # 249 tests (réseau et SNMP simulés ; un agent SNMP local sur 127.0.0.1)
 uv run network-manager    # lancer l'application
 .\build.ps1               # construire dist\NetworkManager-<version>-windows.zip
 ```
@@ -263,8 +279,15 @@ Outils :
 
 ## Évolutions envisagées
 
+- **Sauvegarde automatique avant chaque import** : avant d'importer des données (CSV des
+  équipements ou des interventions, import depuis la découverte réseau), une copie de la base
+  est créée d'office, pour pouvoir revenir en arrière en cas d'erreur.
+- **Restauration d'une sauvegarde** : depuis les Paramètres, choisir une sauvegarde et la
+  recharger (avec confirmation et copie de la base actuelle avant remplacement).
+- **Réseaux IPv6** : déclarer les préfixes (`2a01:…::/64`) de chaque site et y rattacher
+  automatiquement les adresses IPv6, comme les réseaux IPv4.
 - **SNMP v3** (authentification et chiffrement) et lecture des VLAN des ports de switch.
-- Découverte complémentaire : IPv6 (NDP), mDNS / SSDP pour de meilleurs noms d'appareils.
+- Découverte complémentaire : mDNS / SSDP pour de meilleurs noms d'appareils.
 - Notification Windows (zone de notification) pour les scans automatiques, application réduite.
 
 ## Licence

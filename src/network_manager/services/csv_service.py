@@ -35,13 +35,14 @@ __all__ = ["COLUMNS", "CsvFormatError", "CsvService", "EquipmentImport"]
 log = logging.getLogger(__name__)
 
 COLUMNS = ["nom", "type", "statut", "constructeur", "modele", "numero_serie", "site", "emplacement",
-           "interface", "adresse_ip", "adresse_mac", "description", "commentaires"]
+           "interface", "adresse_ip", "adresse_mac", "adresses_ipv6", "description", "commentaires"]
 REQUIRED_COLUMNS = ["nom", "type"]
 
 # Libellés lisibles des champs, pour les messages d'erreur de l'aperçu.
 FIELD_LABELS = {
     "name": "nom", "type": "type", "status": "statut", "serial_number": "numéro de série", "site_id": "site",
     "interface.ip_address": "adresse IP", "interface.mac_address": "adresse MAC",
+    "interface.ipv6_addresses": "adresses IPv6",
     "interface.name": "interface", "interface.network_id": "réseau", "interface.vlan_id": "VLAN",
 }
 
@@ -49,7 +50,8 @@ FIELD_LABELS = {
 _TYPES = {**{key(t.value): t for t in EquipmentType}, **{key(t.label): t for t in EquipmentType}}
 _STATUSES = {**{key(s.value): s for s in EquipmentStatus}, **{key(s.label): s for s in EquipmentStatus}}
 _HEADER_ALIASES = {"numero_de_serie": "numero_serie", "n_de_serie": "numero_serie",
-                   "ip": "adresse_ip", "mac": "adresse_mac", "nom_interface": "interface"}
+                   "ip": "adresse_ip", "mac": "adresse_mac", "nom_interface": "interface",
+                   "ipv6": "adresses_ipv6", "adresse_ipv6": "adresses_ipv6"}
 
 
 @dataclass
@@ -82,6 +84,8 @@ class CsvService:
                 "interface": interface.name if interface else None,
                 "adresse_ip": interface.ip_address if interface else None,
                 "adresse_mac": interface.mac_address if interface else None,
+                # Plusieurs adresses dans une cellule : séparées par des espaces (le « ; » sépare les colonnes).
+                "adresses_ipv6": " ".join(interface.ipv6_addresses) if interface else None,
                 "description": e.description, "commentaires": e.comments,
             })
         write_rows(path, COLUMNS, rows)
@@ -94,6 +98,7 @@ class CsvService:
             {"nom": "SRV-FICHIERS", "type": "Serveur", "statut": "Actif", "constructeur": "Dell",
              "modele": "PowerEdge R650", "numero_serie": "ABC123", "site": "ALB", "emplacement": "Baie 2",
              "interface": "eth0", "adresse_ip": "10.0.0.12", "adresse_mac": "B0:7B:25:00:00:12",
+             "adresses_ipv6": "2001:db8:10::12 fe80::b27b:25ff:fe00:12",
              "description": "Serveur de fichiers", "commentaires": ""},
             {"nom": "PRN-ACCUEIL", "type": "Imprimante", "statut": "À identifier", "site": "ALB",
              "adresse_ip": "192.168.1.25"},
@@ -150,7 +155,8 @@ class CsvService:
             comments=v.get("commentaires", ""),
         )
         interface = InterfaceInput(name=v.get("interface", "") or "Principale",
-                                   ip_address=v.get("adresse_ip", ""), mac_address=v.get("adresse_mac", ""))
+                                   ip_address=v.get("adresse_ip", ""), mac_address=v.get("adresse_mac", ""),
+                                   ipv6_addresses=v.get("adresses_ipv6", ""))
         try:
             self._equipment.validate_new(equipment, interface)
         except ValidationError as exc:

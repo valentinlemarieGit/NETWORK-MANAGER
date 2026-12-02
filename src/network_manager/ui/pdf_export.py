@@ -19,6 +19,7 @@ from PySide6.QtWidgets import QGraphicsScene
 
 from network_manager import APP_NAME, __version__
 from network_manager.services import Services
+from network_manager.services.mapping_service import GroupBy
 from network_manager.ui import theme
 from network_manager.ui.formatting import format_datetime
 
@@ -74,6 +75,33 @@ def export_scene(scene: QGraphicsScene, path: str | Path, title: str, subtitle: 
     return Path(path)
 
 
+def map_title(services: Services, site_id: int | None, group_by: GroupBy = GroupBy.NETWORK) -> tuple[str, str]:
+    """Titre et sous-titre d'un export de cartographie."""
+    if site_id is None:
+        return "Cartographie – vue générale", f"{len(services.sites.list())} site(s)"
+    by = "VLAN" if group_by == GroupBy.VLAN else "réseau"
+    return f"Cartographie – {services.sites.get(site_id).name}", f"Regroupement par {by}"
+
+
+def export_map(services: Services, path: str | Path, site_id: int | None = None,
+               group_by: GroupBy = GroupBy.NETWORK) -> Path:
+    """Exporte la cartographie sans passer par l'écran : vue générale (tous les sites) ou un site.
+
+    La carte est construite dans une scène « hors écran » avec le même code que la page
+    Cartographie, sur une largeur adaptée à une page A4 paysage.
+    """
+    from network_manager.ui.mapping.layout import build_overview_scene, build_site_scene  # évite un import circulaire
+
+    scene = QGraphicsScene()
+    if site_id is None:
+        build_overview_scene(scene, services.mapping.overview(), lambda _site: None, available_width=1200)
+    else:
+        build_site_scene(scene, services.mapping.site_map(site_id, group_by), lambda _equipment: None,
+                         available_width=1200)
+    title, subtitle = map_title(services, site_id, group_by)
+    return export_scene(scene, path, title, subtitle)
+
+
 def equipment_html(services: Services, equipment_id: int) -> str:
     """Fiche d'un équipement en HTML simple (QTextDocument gère un sous-ensemble de HTML 4)."""
     e = services.equipment.get(equipment_id)
@@ -84,10 +112,11 @@ def equipment_html(services: Services, equipment_id: int) -> str:
 
     interfaces = "".join(
         f"<tr><td>{'★ ' if i.is_primary else ''}{escape(i.name)}</td><td>{escape(i.ip_address or '—')}</td>"
-        f"<td>{escape(i.mac_address or '—')}</td><td>{escape(i.network_cidr or '—')}</td>"
+        f"<td>{escape(i.mac_address or '—')}</td><td>{'<br>'.join(map(escape, i.ipv6_addresses)) or '—'}</td>"
+        f"<td>{escape(i.network_cidr or '—')}</td>"
         f"<td>{escape(i.vlan_label or '—')}</td></tr>"
         for i in e.interfaces
-    ) or "<tr><td colspan='5'>Aucune interface</td></tr>"
+    ) or "<tr><td colspan='6'>Aucune interface</td></tr>"
 
     cables = "".join(
         f"<tr><td>{escape(port)}</td><td>{escape(name or '?')}</td><td>{escape(remote)}</td></tr>"
@@ -130,7 +159,7 @@ def equipment_html(services: Services, equipment_id: int) -> str:
         {row('Dernière détection', format_datetime(e.last_seen_at) if e.last_seen_at else None)}
       </table>
       <h2>Interfaces réseau</h2>
-      <table width='100%'><tr><th>Nom</th><th>Adresse IP</th><th>Adresse MAC</th><th>Réseau</th><th>VLAN</th></tr>{interfaces}</table>
+      <table width='100%'><tr><th>Nom</th><th>Adresse IP</th><th>Adresse MAC</th><th>IPv6</th><th>Réseau</th><th>VLAN</th></tr>{interfaces}</table>
       {cables_section}
       <h2>Description et commentaires</h2>
       <p>{escape(e.description or '') or '—'}</p><p>{escape(e.comments or '')}</p>

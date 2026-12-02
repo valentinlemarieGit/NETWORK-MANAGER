@@ -19,5 +19,6 @@ NAV_ITEMS: tuple[NavItem, ...] = (
     NavItem("vlans", "VLAN", "tags"),
     NavItem("mapping", "Cartographie", "workflow"),
     NavItem("interventions", "Interventions", "wrench"),
+    NavItem("transfer", "Import / Export", "arrow-down-up"),
     NavItem("settings", "Paramètres", "settings"),
 )

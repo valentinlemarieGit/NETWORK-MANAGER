@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import sqlite3
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from ipaddress import IPv4Address
 
 from network_manager.domain.models import MatchStatus, Scan
@@ -27,6 +27,7 @@ class StoredResult:
     match_status: MatchStatus = MatchStatus.NEW
     matched_equipment_id: int | None = None
     imported: bool = False
+    ipv6: list[str] = field(default_factory=list)
 
     @property
     def ip_num(self) -> int:
@@ -62,6 +63,7 @@ def _to_result(row: sqlite3.Row) -> StoredResult:
         match_status=MatchStatus(row["match_status"]),
         matched_equipment_id=row["matched_equipment_id"],
         imported=bool(row["imported"]),
+        ipv6=(row["ipv6"] or "").split(),
     )
 
 
@@ -82,10 +84,11 @@ class ScanRepository:
     def insert_result(self, result: StoredResult) -> int:
         cursor = self._conn.execute(
             """INSERT INTO scan_result (scan_id, ip_address, ip_num, mac_address, vendor, hostname,
-                                       detected_at, match_status, matched_equipment_id)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                                       detected_at, match_status, matched_equipment_id, ipv6)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
             (result.scan_id, result.ip_address, result.ip_num, result.mac_address, result.vendor,
-             result.hostname, result.detected_at, result.match_status.value, result.matched_equipment_id),
+             result.hostname, result.detected_at, result.match_status.value, result.matched_equipment_id,
+             " ".join(result.ipv6) or None),
         )
         return cursor.lastrowid
 

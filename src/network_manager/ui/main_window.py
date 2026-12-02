@@ -27,6 +27,7 @@ from network_manager.ui.pages.inventory_page import InventoryPage
 from network_manager.ui.pages.mapping_page import MappingPage
 from network_manager.ui.pages.networks_page import NetworksPage
 from network_manager.ui.pages.settings_page import SettingsPage
+from network_manager.ui.pages.transfer_page import ImportExportPage
 from network_manager.ui.pages.sites_page import SitesPage
 from network_manager.ui.pages.vlans_page import VlansPage
 
@@ -87,6 +88,7 @@ class MainWindow(QMainWindow):
             "vlans": VlansPage,
             "mapping": MappingPage,
             "interventions": InterventionsPage,
+            "transfer": ImportExportPage,
             "settings": SettingsPage,
         }
         page = page_classes[item.key](self._services)

@@ -3,6 +3,22 @@
 Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et les numéros de
 version suivent le [versionnage sémantique](https://semver.org/lang/fr/) : `MAJEUR.MINEUR.CORRECTIF`.
 
+## [Non publié]
+
+### Ajouts
+
+- **Page Import / Export** : CSV des équipements et CSV des interventions (deux fichiers
+  distincts, chacun dans sa carte), et export PDF de la cartographie : vue générale de tous
+  les sites ou site choisi, regroupé par réseau ou par VLAN.
+- Network Discovery : le PC qui lance le scan est signalé « Ce PC » dans les résultats.
+- **IPv6** : plusieurs adresses IPv6 par interface (formulaire, fiche, CSV `adresses_ipv6`, PDF),
+  avec validation et contrôle des doublons ; la découverte lit la table des voisins IPv6 du
+  système et associe les adresses aux appareils par leur MAC (migration 008).
+
+### Modifications
+
+- Import / export CSV : actions communes aux pages Inventaire, Interventions et Import / Export.
+
 ## [0.2.0] — 2026-12-02
 
 ### Ajouts

@@ -51,6 +51,7 @@ def _interface_values(i: NetworkInterface) -> dict[str, str | None]:
         "nom": i.name,
         "adresse IP": i.ip_address,
         "adresse MAC": i.mac_address,
+        "adresses IPv6": " ".join(i.ipv6_addresses) or None,
         "réseau": i.network_cidr,
         "VLAN": str(i.vlan_number) if i.vlan_number is not None else None,
     }
@@ -94,9 +95,11 @@ class InterfaceInput:
     vlan_id: int | None = None
     """None = VLAN du réseau, s'il en a un."""
     is_primary: bool = False
+    ipv6_addresses: str = ""
+    """Une ou plusieurs adresses IPv6, séparées par des espaces, virgules ou retours à la ligne."""
 
     def is_empty(self) -> bool:
-        return not (self.ip_address.strip() or self.mac_address.strip())
+        return not (self.ip_address.strip() or self.mac_address.strip() or self.ipv6_addresses.strip())
 
 
 class EquipmentService:
@@ -374,6 +377,19 @@ class EquipmentService:
             except ValueError as exc:
                 errors["ip_address"] = str(exc)
 
+        ipv6_addresses: list[str] = []
+        try:
+            ipv6_addresses = ip.parse_ipv6_list(data.ipv6_addresses)
+        except ValueError as exc:
+            errors["ipv6_addresses"] = str(exc)
+        for address_v6 in ipv6_addresses:
+            if ip.is_link_local_v6(address_v6):
+                continue  # fe80::… n'a de sens que sur son segment : pas de contrôle de doublon
+            owner = self._interfaces.find_by_ipv6(address_v6, current_id)
+            if owner:
+                errors["ipv6_addresses"] = f"{address_v6} est déjà attribuée à « {owner.equipment_name} »"
+                break
+
         # Réseau : choisi explicitement, ou détecté à partir de l'adresse IP.
         network: Network | None = None
         if data.network_id is not None:
@@ -418,4 +434,5 @@ class EquipmentService:
             network_id=network.id if network else None,
             vlan_id=vlan_id,
             is_primary=data.is_primary,
+            ipv6_addresses=ipv6_addresses,
         )

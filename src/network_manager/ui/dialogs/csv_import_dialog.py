@@ -31,6 +31,7 @@ EQUIPMENT_COLUMNS = [
     Column("Site", lambda r: r.values.get("site")),
     Column("Adresse IP", lambda r: r.values.get("adresse_ip"), monospace=True),
     Column("Adresse MAC", lambda r: r.values.get("adresse_mac"), monospace=True),
+    Column("IPv6", lambda r: r.values.get("adresses_ipv6"), monospace=True),
 ]
 
 INTERVENTION_COLUMNS = [

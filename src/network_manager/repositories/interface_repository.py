@@ -9,7 +9,8 @@ SELECT i.*,
        n.cidr        AS network_cidr,
        n.name        AS network_name,
        v.vlan_number AS vlan_number,
-       v.name        AS vlan_name
+       v.name        AS vlan_name,
+       (SELECT group_concat(x.address, ' ') FROM interface_ipv6 x WHERE x.interface_id = i.id) AS ipv6_list
 FROM network_interface i
 JOIN equipment e    ON e.id = i.equipment_id
 LEFT JOIN network n ON n.id = i.network_id
@@ -32,7 +33,13 @@ def to_interface(row: sqlite3.Row) -> NetworkInterface:
         network_name=row["network_name"],
         vlan_number=row["vlan_number"],
         vlan_name=row["vlan_name"],
+        ipv6_addresses=split_ipv6(row["ipv6_list"]),
     )
+
+
+def split_ipv6(value: str | None) -> list[str]:
+    """« fe80::1 2a01::5 » (group_concat) -> liste triée : locales au lien en dernier."""
+    return sorted((value or "").split(), key=lambda a: (a.startswith("fe80"), a))
 
 
 class InterfaceRepository:
@@ -75,6 +82,19 @@ class InterfaceRepository:
         rows = self._conn.execute(_SELECT + " WHERE i.ip_address = ? ORDER BY i.id", (ip_address,)).fetchall()
         return [to_interface(row) for row in rows]
 
+    def find_by_ipv6(self, address: str, exclude_id: int | None = None) -> NetworkInterface | None:
+        row = self._conn.execute(
+            _SELECT + " WHERE i.id IN (SELECT interface_id FROM interface_ipv6 WHERE address = ?) AND i.id IS NOT ?",
+            (address, exclude_id),
+        ).fetchone()
+        return to_interface(row) if row else None
+
+    def set_ipv6(self, interface_id: int, addresses: list[str]) -> None:
+        """Remplace la liste des adresses IPv6 de l'interface."""
+        self._conn.execute("DELETE FROM interface_ipv6 WHERE interface_id = ?", (interface_id,))
+        self._conn.executemany("INSERT INTO interface_ipv6 (interface_id, address) VALUES (?, ?)",
+                               [(interface_id, address) for address in addresses])
+
     def find_by_ip_in_network(self, network_id: int, ip_num: int,
                               exclude_id: int | None = None) -> NetworkInterface | None:
         row = self._conn.execute(
@@ -91,6 +111,7 @@ class InterfaceRepository:
             (interface.equipment_id, interface.name, interface.mac_address, interface.ip_address,
              interface.ip_num, interface.network_id, interface.vlan_id, int(interface.is_primary)),
         )
+        self.set_ipv6(cursor.lastrowid, interface.ipv6_addresses)
         return cursor.lastrowid
 
     def update(self, interface: NetworkInterface) -> None:
@@ -102,6 +123,7 @@ class InterfaceRepository:
             (interface.name, interface.mac_address, interface.ip_address, interface.ip_num,
              interface.network_id, interface.vlan_id, int(interface.is_primary), interface.id),
         )
+        self.set_ipv6(interface.id, interface.ipv6_addresses)
 
     def clear_primary(self, equipment_id: int) -> None:
         """Retire le statut « principale » : à faire AVANT d'en désigner une autre, sinon

@@ -271,6 +271,8 @@ class NetworkInterface:
     network_id: int | None = None
     vlan_id: int | None = None
     is_primary: bool = False
+    ipv6_addresses: list[str] = field(default_factory=list)
+    """Adresses IPv6 de l'interface (forme courte), table interface_ipv6."""
     # Valeurs lues par jointure
     equipment_name: str | None = None
     network_cidr: str | None = None

@@ -36,7 +36,7 @@ def test_intervention_csv_import_from_page(qtbot, services, albi, tmp_path, monk
         opened.append(dialog)
         dialog.submit()  # l'utilisateur clique sur « Importer 1 ligne(s) »
 
-    monkeypatch.setattr("network_manager.ui.pages.interventions_page.QFileDialog.getOpenFileName",
+    monkeypatch.setattr("network_manager.ui.csv_actions.QFileDialog.getOpenFileName",
                         lambda *args: (str(path), ""))
     monkeypatch.setattr(CsvImportDialog, "exec", fake_exec)
     page.import_csv()

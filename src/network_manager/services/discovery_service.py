@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import logging
 import sqlite3
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from ipaddress import IPv4Address, IPv4Network
 
 from network_manager.discovery import oui
@@ -69,6 +69,14 @@ class DiscoveryRow:
     known_mac: str | None = None
     """MAC enregistrée dans l'inventaire (pour « Conflit d'adresse »)."""
     imported: bool = False
+    ipv6: list[str] = field(default_factory=list)
+    """Adresses IPv6 observées pour cette MAC (table des voisins IPv6)."""
+
+    @property
+    def stable_ipv6(self) -> list[str]:
+        """Adresses IPv6 à enregistrer dans l'inventaire : publiques et privées (ULA).
+        Les adresses locales au lien (fe80::) ne servent qu'au segment local."""
+        return [a for a in self.ipv6 if not a.startswith("fe80:")]
 
     @property
     def random_mac(self) -> bool:
@@ -131,7 +139,8 @@ class DiscoveryService:
         network = IPv4Network(record.cidr)
         results = [
             StoredResult(id=None, scan_id=None, ip_address=r.ip_address, mac_address=r.mac_address,
-                         detected_at=r.detected_at, vendor=oui.vendor(r.mac_address), hostname=r.hostname)
+                         detected_at=r.detected_at, vendor=oui.vendor(r.mac_address), hostname=r.hostname,
+                         ipv6=list(r.ipv6))
             for r in record.replies
         ]
         rows = self._reconcile(network, record.site_id, results)
@@ -193,7 +202,7 @@ class DiscoveryService:
             row = DiscoveryRow(
                 status=MatchStatus.NEW, ip_address=result.ip_address, mac_address=result.mac_address,
                 vendor=result.vendor, hostname=result.hostname, detected_at=result.detected_at,
-                result_id=result.id, imported=result.imported,
+                result_id=result.id, imported=result.imported, ipv6=list(result.ipv6),
             )
             owner = self._interfaces.find_by_mac(result.mac_address)
             if owner is not None:
@@ -235,7 +244,8 @@ class DiscoveryService:
             EquipmentInput(name=data.name, type=data.type, status=data.status, site_id=data.site_id,
                            manufacturer=vendor,
                            comments=f"Importé depuis la découverte réseau ({row.detected_at})"),
-            InterfaceInput(ip_address=row.ip_address, mac_address=row.mac_address),
+            InterfaceInput(ip_address=row.ip_address, mac_address=row.mac_address,
+                           ipv6_addresses=" ".join(row.stable_ipv6)),
             source=ChangeSource.DISCOVERY,
         )
         self._finish_import(row, equipment.id)

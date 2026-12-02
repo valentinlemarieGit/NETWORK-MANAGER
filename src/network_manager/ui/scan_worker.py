@@ -14,12 +14,13 @@ from __future__ import annotations
 
 import threading
 from collections.abc import Callable
+from dataclasses import replace
 from datetime import UTC, datetime
 from ipaddress import IPv4Network
 
 from PySide6.QtCore import QObject, Signal
 
-from network_manager.discovery import arp, policy
+from network_manager.discovery import arp, ndp, policy
 from network_manager.discovery.arp import DiscoveryProvider
 
 
@@ -33,10 +34,12 @@ class ScanWorker(QObject):
     failed = Signal(str)
 
     def __init__(self, network: IPv4Network, provider_factory: Callable[[], DiscoveryProvider],
-                 resolve_names: bool = True) -> None:
+                 resolve_names: bool = True,
+                 neighbors_provider: ndp.NeighborsProvider = ndp.read_neighbors) -> None:
         super().__init__()
         self.network = network
         self._provider_factory = provider_factory
+        self._neighbors_provider = neighbors_provider
         self._resolve_names = resolve_names
         self._cancel = threading.Event()
         self.started_at = ""
@@ -58,5 +61,12 @@ class ScanWorker(QObject):
             self.finished_at = now_utc()
             self.failed.emit(str(exc))
             return
+        if not self._cancel.is_set():
+            replies = self._add_ipv6(replies)
         self.finished_at = now_utc()
         self.finished.emit(replies, self._cancel.is_set())
+
+    def _add_ipv6(self, replies: list[arp.ArpReply]) -> list[arp.ArpReply]:
+        """Complète chaque appareil avec ses adresses IPv6 (même MAC dans la table des voisins)."""
+        neighbors = ndp.by_mac(self._neighbors_provider())
+        return [replace(r, ipv6=tuple(neighbors.get(r.mac_address, ()))) for r in replies]

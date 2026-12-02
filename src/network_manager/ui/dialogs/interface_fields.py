@@ -38,6 +38,13 @@ class InterfaceFields:
         self.mac_hint.hide()
         dialog.add_row(self.mac_hint, column)
 
+        self.ipv6 = dialog.add_field(prefix + "ipv6_addresses", "Adresses IPv6",
+                                     QLineEdit(placeholderText="facultatif · ex. 2a01:cb00::10, fe80::1"),
+                                     column=column)
+        self.ipv6_hint = QLabel(objectName="muted")
+        self.ipv6_hint.setWordWrap(True)
+        dialog.add_row(self.ipv6_hint, column)
+
         self.network = dialog.add_field(prefix + "network_id", "Réseau", QComboBox(), column=column)
         self.vlan = dialog.add_field(prefix + "vlan_id", "VLAN", QComboBox(), column=column)
 
@@ -45,10 +52,12 @@ class InterfaceFields:
         if interface:
             self.ip.setText(interface.ip_address or "")
             self.mac.setText(interface.mac_address or "")
+            self.ipv6.setText(", ".join(interface.ipv6_addresses))
 
         self._reload_choices()
         self.ip.textChanged.connect(self._update_hints)
         self.mac.textChanged.connect(self._update_hints)
+        self.ipv6.textChanged.connect(self._update_hints)
         self.network.currentIndexChanged.connect(self._update_hints)
         self._update_hints()
 
@@ -66,6 +75,7 @@ class InterfaceFields:
             network_id=combo.value(self.network),
             vlan_id=combo.value(self.vlan),
             is_primary=is_primary,
+            ipv6_addresses=self.ipv6.text(),
         )
 
     def _reload_choices(self) -> None:
@@ -111,6 +121,15 @@ class InterfaceFields:
                 else:
                     vlan = f" · VLAN {network.vlan_label}" if network.vlan_label else ""
                     self.ip_hint.setText(f"Réseau détecté : {network.label}{vlan}")
+
+        # Aide IPv6 : nature de chaque adresse (une interface en a souvent plusieurs).
+        try:
+            addresses = ip.parse_ipv6_list(self.ipv6.text())
+        except ValueError:
+            addresses = []
+        self.ipv6_hint.setText(
+            " · ".join(f"{a} : {ip.ipv6_kind(a)}" for a in addresses) if addresses else
+            "Plusieurs adresses possibles, séparées par des virgules.")
 
         # Aide MAC : avertir des adresses aléatoires, peu fiables pour identifier un appareil.
         try:

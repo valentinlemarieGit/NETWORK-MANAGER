@@ -99,6 +99,7 @@ class EquipmentSheet(QDialog):
             Column("Nom", lambda i: i.name),
             Column("Adresse IP", lambda i: i.ip_address, monospace=True),
             Column("Adresse MAC", lambda i: i.mac_address, monospace=True),
+            Column("Adresses IPv6", lambda i: "\n".join(i.ipv6_addresses), monospace=True, empty=""),
             Column("Réseau", lambda i: i.network_cidr, monospace=True),
             Column("VLAN", lambda i: i.vlan_label),
         ], self)
@@ -250,6 +251,7 @@ class EquipmentSheet(QDialog):
                                                       for _id, port, remote, name in sorted(cables, key=lambda c: c[1]))
             if cables else "Aucun câble détecté par LLDP (Cartographie → « Câbles (LLDP)… »).")
         self.interfaces_table.resizeColumnsToContents()
+        self.interfaces_table.resizeRowsToContents()  # une adresse IPv6 par ligne dans la cellule
         timeline = self._services.interventions.timeline(e.id)
         self.timeline_model.set_rows(timeline)
         self.timeline_table.resizeColumnsToContents()

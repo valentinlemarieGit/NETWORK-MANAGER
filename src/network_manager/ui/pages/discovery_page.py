@@ -25,6 +25,7 @@ from PySide6.QtWidgets import (
 
 from network_manager.discovery import arp, policy
 from network_manager.discovery.arp import DiscoveryProvider
+from network_manager.discovery import ndp
 from network_manager.discovery.interfaces import LocalInterface, list_local_interfaces
 from network_manager.domain.models import MatchStatus, Scan
 from network_manager.services import Services
@@ -46,6 +47,13 @@ STATUS_ROLES = {
     MatchStatus.IP_CONFLICT: "DANGER",
     MatchStatus.MISSING: "NEUTRAL",
 }
+
+
+def ipv6_summary(row: DiscoveryRow) -> str:
+    """Colonne compacte : la première adresse (publique de préférence) et le nombre d'autres."""
+    if not row.ipv6:
+        return ""
+    return row.ipv6[0] + (f"  (+{len(row.ipv6) - 1})" if len(row.ipv6) > 1 else "")
 
 
 def match_color(status: MatchStatus) -> str:
@@ -73,10 +81,12 @@ class DiscoveryPage(QWidget):
     def __init__(self, services: Services, parent: QWidget | None = None,
                  provider_factory: Callable[[], DiscoveryProvider] = arp.default_provider,
                  interfaces_provider: Callable[[], list[LocalInterface]] = list_local_interfaces,
-                 resolve_names: bool = True) -> None:
+                 resolve_names: bool = True,
+                 neighbors_provider: ndp.NeighborsProvider = ndp.read_neighbors) -> None:
         super().__init__(parent)
         self._services = services
         self._provider_factory = provider_factory  # remplaçable par un simulateur dans les tests
+        self._neighbors_provider = neighbors_provider  # table des voisins IPv6 (simulée dans les tests)
         self._resolve_names = resolve_names
         self._interfaces_provider = interfaces_provider
         self._interfaces: list[LocalInterface] = []
@@ -157,8 +167,9 @@ class DiscoveryPage(QWidget):
                    color=lambda r: theme.VIOLET if r.random_mac else None),
             Column("Constructeur", lambda r: r.vendor),
             Column("Nom DNS", lambda r: r.hostname),
+            Column("IPv6", ipv6_summary, monospace=True, empty=""),
             Column("Rapprochement", lambda r: r.status.label, color=lambda r: match_color(r.status), bold=True),
-            Column("Détail", lambda r: r.detail, empty=""),
+            Column("Détail", self.detail, empty=""),
         ], self)
         self.proxy = QSortFilterProxyModel(self)
         self.proxy.setSourceModel(self.model)
@@ -253,6 +264,14 @@ class DiscoveryPage(QWidget):
         if self.current_scan is None:
             self.current_scan = self._services.discovery.latest_scan()
         self._load_rows()
+
+    def detail(self, row: DiscoveryRow) -> str:
+        """Colonne « Détail ». Windows répond à sa propre requête ARP : le PC qui scanne apparaît
+        donc dans les résultats. On le signale pour ne pas le confondre avec un autre appareil."""
+        own = {str(i.address) for i in self._interfaces}
+        if row.ip_address in own:
+            return f"Ce PC · {row.detail}" if row.detail else "Ce PC (appareil qui lance le scan)"
+        return row.detail
 
     def _selected_interface(self) -> LocalInterface | None:
         index = combo.value(self.interface_choice)
@@ -366,7 +385,8 @@ class DiscoveryPage(QWidget):
 
         # Le worker est « déplacé » dans un QThread : sa méthode run() s'exécutera dans ce thread.
         self._thread = QThread(self)
-        self._worker = ScanWorker(network, self._provider_factory, self._resolve_names)
+        self._worker = ScanWorker(network, self._provider_factory, self._resolve_names,
+                                  self._neighbors_provider)
         self._worker.moveToThread(self._thread)
         self._thread.started.connect(self._worker.run)
         self._worker.progress.connect(self._on_progress)

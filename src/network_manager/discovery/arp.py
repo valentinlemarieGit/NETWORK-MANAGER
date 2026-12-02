@@ -41,6 +41,8 @@ class ArpReply:
     mac_address: str
     detected_at: str
     hostname: str | None = None
+    ipv6: tuple[str, ...] = ()
+    """Adresses IPv6 de la même MAC, lues dans la table des voisins du système (voir ndp.py)."""
 
 
 class DiscoveryProvider(Protocol):

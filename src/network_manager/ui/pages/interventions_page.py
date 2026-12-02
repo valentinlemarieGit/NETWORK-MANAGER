@@ -2,20 +2,17 @@ from __future__ import annotations
 
 from PySide6.QtWidgets import (
     QComboBox,
-    QFileDialog,
     QHBoxLayout,
     QLabel,
     QMenu,
-    QMessageBox,
     QPushButton,
     QToolButton,
     QWidget,
 )
 
-from network_manager.domain.errors import DomainError
 from network_manager.domain.models import Intervention, InterventionResult, InterventionType
 from network_manager.ui import theme
-from network_manager.ui.dialogs.csv_import_dialog import INTERVENTION_COLUMNS, CsvImportDialog
+from network_manager.ui import csv_actions
 from network_manager.repositories.intervention_repository import InterventionFilter
 from network_manager.services import Services
 from network_manager.ui.dialogs.equipment_sheet import EquipmentSheet
@@ -91,35 +88,20 @@ class InterventionsPage(CrudPage):
         )
 
     def export_csv(self) -> None:
-        path, _ = QFileDialog.getSaveFileName(self, "Exporter les interventions", "interventions.csv",
-                                              "Fichiers CSV (*.csv)")
-        if path:
-            count = self._services.intervention_csv.export(path, self._criteria())
-            self.message.emit(f"{count} intervention(s) exportée(s) dans {path}")
+        self._notify(csv_actions.export(self, self._services, csv_actions.INTERVENTIONS, criteria=self._criteria()))
 
     def save_template(self) -> None:
-        path, _ = QFileDialog.getSaveFileName(self, "Modèle CSV des interventions", "modele-interventions.csv",
-                                              "Fichiers CSV (*.csv)")
-        if path:
-            self._services.intervention_csv.write_template(path)
-            self.message.emit(f"Modèle enregistré : {path}")
+        self._notify(csv_actions.save_template(self, self._services, csv_actions.INTERVENTIONS))
 
     def import_csv(self) -> None:
-        path, _ = QFileDialog.getOpenFileName(self, "Importer des interventions", "",
-                                              "Fichiers CSV (*.csv);;Tous (*)")
-        if not path:
-            return
-        try:
-            preview = self._services.intervention_csv.preview(path)
-        except DomainError as exc:
-            QMessageBox.warning(self, "Fichier illisible", str(exc))
-            return
-        dialog = CsvImportDialog(preview, INTERVENTION_COLUMNS, self._services.intervention_csv.apply,
-                                 "Importer des interventions (CSV)", self)
-        dialog.exec()
-        if dialog.created:
-            self.message.emit(f"{dialog.created} intervention(s) importée(s) depuis {path}")
+        text = csv_actions.import_file(self, self._services, csv_actions.INTERVENTIONS)
+        if text:
+            self._notify(text)
             self.refresh()
+
+    def _notify(self, text: str | None) -> None:
+        if text:
+            self.message.emit(text)
 
     def filter_bar(self) -> QWidget:
         bar = QWidget()

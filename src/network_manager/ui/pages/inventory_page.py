@@ -1,18 +1,15 @@
 from PySide6.QtWidgets import (
     QComboBox,
-    QFileDialog,
     QHBoxLayout,
     QLabel,
     QMenu,
-    QMessageBox,
     QPushButton,
     QToolButton,
     QWidget,
 )
 
-from network_manager.domain.errors import DomainError
 from network_manager.domain.models import Equipment, EquipmentStatus, EquipmentType
-from network_manager.ui.dialogs.csv_import_dialog import EQUIPMENT_COLUMNS, CsvImportDialog
+from network_manager.ui import csv_actions
 from network_manager.repositories.equipment_repository import EquipmentFilter
 from network_manager.services import Services
 from network_manager.ui.dialogs.equipment_dialog import EquipmentDialog
@@ -141,34 +138,20 @@ class InventoryPage(CrudPage):
     # ------------------------------------------------------------------ CSV
 
     def export_csv(self) -> None:
-        path, _ = QFileDialog.getSaveFileName(self, "Exporter les équipements", "equipements.csv",
-                                              "Fichiers CSV (*.csv)")
-        if path:
-            count = self._services.csv.export(path)
-            self.message.emit(f"{count} équipement(s) exporté(s) dans {path}")
+        self._notify(csv_actions.export(self, self._services, csv_actions.EQUIPMENT))
 
     def save_template(self) -> None:
-        path, _ = QFileDialog.getSaveFileName(self, "Modèle CSV des équipements", "modele-equipements.csv",
-                                              "Fichiers CSV (*.csv)")
-        if path:
-            self._services.csv.write_template(path)
-            self.message.emit(f"Modèle enregistré : {path}")
+        self._notify(csv_actions.save_template(self, self._services, csv_actions.EQUIPMENT))
 
     def import_csv(self) -> None:
-        path, _ = QFileDialog.getOpenFileName(self, "Importer un fichier CSV", "", "Fichiers CSV (*.csv);;Tous (*)")
-        if not path:
-            return
-        try:
-            preview = self._services.csv.preview(path)
-        except DomainError as exc:
-            QMessageBox.warning(self, "Fichier illisible", str(exc))
-            return
-        dialog = CsvImportDialog(preview, EQUIPMENT_COLUMNS, self._services.csv.apply,
-                                 "Importer des équipements (CSV)", self)
-        dialog.exec()
-        if dialog.created:
-            self.message.emit(f"{dialog.created} équipement(s) importé(s) depuis {path}")
+        text = csv_actions.import_file(self, self._services, csv_actions.EQUIPMENT)
+        if text:
+            self._notify(text)
             self.refresh()
+
+    def _notify(self, text: str | None) -> None:
+        if text:
+            self.message.emit(text)
 
     def activate(self, obj: Equipment) -> None:
         self.open_sheet(obj)

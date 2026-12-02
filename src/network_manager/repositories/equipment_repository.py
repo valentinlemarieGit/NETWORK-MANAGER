@@ -5,6 +5,7 @@ from dataclasses import dataclass
 
 from network_manager.domain.models import Equipment, EquipmentStatus, EquipmentType, NetworkInterface
 from network_manager.repositories import NOW_SQL
+from network_manager.repositories.interface_repository import split_ipv6
 
 # Liste : chaque équipement avec son interface principale (LEFT JOIN : un équipement
 # sans interface apparaît quand même, avec des colonnes d'interface à NULL).
@@ -21,6 +22,7 @@ SELECT e.*,
        n.name        AS if_network_name,
        v.vlan_number AS if_vlan_number,
        v.name        AS if_vlan_name,
+       (SELECT group_concat(x.address, ' ') FROM interface_ipv6 x WHERE x.interface_id = i.id) AS if_ipv6,
        (SELECT count(*) FROM network_interface x WHERE x.equipment_id = e.id) AS interface_count
 FROM equipment e
 LEFT JOIN site s              ON s.id = e.site_id
@@ -58,6 +60,7 @@ def _to_equipment(row: sqlite3.Row) -> Equipment:
             network_name=row["if_network_name"],
             vlan_number=row["if_vlan_number"],
             vlan_name=row["if_vlan_name"],
+            ipv6_addresses=split_ipv6(row["if_ipv6"]),
         )
     return Equipment(
         id=row["id"],

@@ -35,7 +35,7 @@ def page(qtbot, services, albi):
     services.equipment.create(EquipmentInput(name="RTR-01", type=T.ROUTER, site_id=albi.id),
                               InterfaceInput(ip_address="192.168.1.1", mac_address="00:00:0C:00:00:01"))
     page = DiscoveryPage(services, provider_factory=FakeProvider, interfaces_provider=lambda: [INTERFACE],
-                         resolve_names=False)  # pas de vraie requête DNS pendant les tests
+                         resolve_names=False, neighbors_provider=lambda: [])  # pas de vraie requête DNS pendant les tests
     qtbot.addWidget(page)
     page.show()
     return page
@@ -93,3 +93,20 @@ def test_status_filter(qtbot, page):
     _run_scan(qtbot, page)
     combo.select(page.status_filter, M.NEW)
     assert page.model.rowCount() == 2
+
+
+class ProviderSeeingItself(FakeProvider):
+    """Comme Windows : le PC qui scanne répond à sa propre requête ARP."""
+
+    def probe(self, address):
+        return INTERFACE.mac_address if address == INTERFACE.address else super().probe(address)
+
+
+def test_scanning_pc_is_labelled(qtbot, page):
+    page._provider_factory = ProviderSeeingItself
+    _run_scan(qtbot, page)
+    details = {page.model.row_object(r).ip_address: page.detail(page.model.row_object(r))
+               for r in range(page.model.rowCount())}
+    assert details["192.168.1.15"] == "Ce PC (appareil qui lance le scan)"
+    assert details["192.168.1.20"] == ""
+    assert details["192.168.1.1"] == "« RTR-01 »"
