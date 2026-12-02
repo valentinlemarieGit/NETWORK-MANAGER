@@ -3,10 +3,13 @@
 Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et les numéros de
 version suivent le [versionnage sémantique](https://semver.org/lang/fr/) : `MAJEUR.MINEUR.CORRECTIF`.
 
-## [Non publié]
+## [0.2.1] — 2026-12-02
 
 ### Ajouts
 
+- **Mode démonstration** : Paramètres → « Lancer la démonstration », ou `NetworkManager.exe --demo`.
+  Base fictive séparée (3 sites, 11 équipements IPv4 / IPv6, câbles LLDP, scans, interventions),
+  recréée à chaque lancement ; la vraie base n'est ni lue ni modifiée.
 - **Page Import / Export** : CSV des équipements et CSV des interventions (deux fichiers
   distincts, chacun dans sa carte), et export PDF de la cartographie : vue générale de tous
   les sites ou site choisi, regroupé par réseau ou par VLAN.
@@ -18,6 +21,16 @@ version suivent le [versionnage sémantique](https://semver.org/lang/fr/) : `MAJ
 ### Modifications
 
 - Import / export CSV : actions communes aux pages Inventaire, Interventions et Import / Export.
+- Schéma de base version 8 (migration 008, appliquée automatiquement à l'ouverture).
+
+### Installation
+
+Télécharger `NetworkManager-0.2.1-windows.zip`, décompresser et lancer `NetworkManager.exe`.
+Une base existante est mise à jour automatiquement au premier lancement ; pensez à en faire
+une copie avant (Paramètres → Sauvegarder une copie).
+
+Empreinte SHA-256 de l'archive :
+`A59569BFFD36529F78E98FA8D44C2336E00D9D682B7502C141FD7B6773B2F739`
 
 ## [0.2.0] — 2026-12-02
 

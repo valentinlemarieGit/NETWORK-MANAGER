@@ -8,7 +8,7 @@ from logging.handlers import RotatingFileHandler
 from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import QApplication, QMessageBox
 
-from network_manager import APP_NAME, __version__, paths
+from network_manager import APP_NAME, __version__, demo, paths
 from network_manager.db import open_database
 from network_manager.services import Services
 from network_manager.ui import theme
@@ -39,9 +39,11 @@ def main() -> None:
     app.setApplicationVersion(__version__)
     app.setWindowIcon(QIcon(str(files("network_manager").joinpath("resources", "app.png"))))
 
-    database_path = paths.database_path()
+    demo_mode = demo.ARGUMENT in sys.argv
+    database_path = demo.database_path() if demo_mode else paths.database_path()
     try:
-        connection = open_database(database_path)
+        # En démonstration, base fictive recréée à chaque lancement ; sinon, la vraie base.
+        connection = demo.open_demo_database(database_path) if demo_mode else open_database(database_path)
     except Exception as exc:  # Erreur fatale : on prévient l'utilisateur au lieu de planter en silence.
         log.exception("Impossible d'ouvrir la base de données")
         theme.apply(app)

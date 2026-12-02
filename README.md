@@ -70,6 +70,7 @@ de données à installer.
 1. Télécharger `NetworkManager-<version>-windows.zip` dans les
    [Releases](https://github.com/valentinlemarieGit/NETWORK-MANAGER/releases).
 2. Décompresser l'archive, puis lancer `NetworkManager.exe`.
+3. Pour découvrir l'outil avec des données fictives : Paramètres → **Lancer la démonstration**.
 
 Rien d'autre à installer : Python et Qt sont inclus.
 
@@ -86,14 +87,21 @@ uv run network-manager
 
 ### Essayer avec des données de démonstration
 
-Pour découvrir l'application remplie (3 sites, 11 équipements, 6 scans, des interventions),
-dans un dossier séparé de votre vraie base :
+Pour tester l'outil sans rien saisir ni scanner, ouvrez la **démonstration** : une base
+fictive avec 3 sites, des VLAN, 11 équipements (IPv4 et IPv6), des câbles LLDP, 6 scans et
+des interventions.
+
+- **Depuis l'application** : Paramètres → **Lancer la démonstration** (une seconde fenêtre s'ouvre).
+- **Directement** :
 
 ```powershell
-$env:NETWORK_MANAGER_DATA_DIR = "$PWD\demo"
-uv run python tools/demo_data.py
-uv run network-manager
+.\NetworkManager.exe --demo          # exécutable
+uv run network-manager --demo        # depuis le code source
 ```
+
+La démo a **sa propre base**, recréée à chaque lancement : votre vraie base n'est ni lue
+ni modifiée, et vous pouvez tout essayer (supprimer, importer, modifier) sans risque.
+Le titre de la fenêtre et la barre d'état indiquent « DÉMONSTRATION ».
 
 ### Où sont les données ?
 
@@ -140,7 +148,7 @@ Deux fichiers distincts, chacun avec son modèle téléchargeable, depuis la pag
 | Réseau | `ctypes` + API Windows `SendARP`, `psutil` | Scan ARP sans privilèges ni pilote de capture |
 | SNMP | pysnmp (v2c, lecture seule) | Lecture standard de la table LLDP-MIB, quel que soit le constructeur |
 | PDF | `QPdfWriter`, `QTextDocument` (Qt) | Export vectoriel sans dépendance supplémentaire |
-| Tests | pytest, pytest-qt | 249 tests : règles métier, base, interface, vrai agent SNMP local |
+| Tests | pytest, pytest-qt | 255 tests : règles métier, base, interface, vrai agent SNMP local |
 | Distribution | uv, PyInstaller | Environnement reproductible (`uv.lock`), exécutable autonome |
 
 ### Organisation en couches
@@ -267,13 +275,13 @@ par sa MAC, son adresse d'administration ou son nom. Un voisin inconnu est signa
 ## Développement
 
 ```powershell
-uv run pytest             # 249 tests (réseau et SNMP simulés ; un agent SNMP local sur 127.0.0.1)
+uv run pytest             # 255 tests (réseau et SNMP simulés ; un agent SNMP local sur 127.0.0.1)
 uv run network-manager    # lancer l'application
 .\build.ps1               # construire dist\NetworkManager-<version>-windows.zip
 ```
 
 Outils :
-- `tools/demo_data.py` : base de démonstration ;
+- `tools/demo_data.py` : base de démonstration dans un dossier précis (sinon : option `--demo`) ;
 - `tools/update_oui.py` : mise à jour du registre des constructeurs (fichier `oui.csv` de l'IEEE) ;
 - `tools/make_icon.py` : génération de l'icône de l'application.
 

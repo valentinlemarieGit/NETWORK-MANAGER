@@ -17,6 +17,7 @@ from PySide6.QtWidgets import (
 )
 
 from network_manager import APP_NAME, __version__
+from network_manager import demo
 from network_manager.services import Services
 from network_manager.ui import icons, theme
 from network_manager.ui.navigation import NAV_ITEMS, NavItem
@@ -68,7 +69,14 @@ class MainWindow(QMainWindow):
         layout.addWidget(self._build_content(), stretch=1)
         self.setCentralWidget(central)
 
-        self.statusBar().addWidget(QLabel(f"Base de données : {database_path}"))
+        self.demo_mode = demo.is_demo(services)
+        if self.demo_mode:
+            self.setWindowTitle(f"{APP_NAME} — DÉMONSTRATION")
+            self.statusBar().addWidget(QLabel(
+                "Mode démonstration : données fictives, recréées à chaque lancement. "
+                "Votre base habituelle n'est pas utilisée.", objectName="warningHint"))
+        else:
+            self.statusBar().addWidget(QLabel(f"Base de données : {database_path}"))
         self.statusBar().addPermanentWidget(QLabel(f"v{__version__}"))
 
         # Signal/slot : quand la ligne sélectionnée change, Qt appelle _show_page.

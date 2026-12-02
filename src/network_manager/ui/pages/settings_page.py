@@ -22,7 +22,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from network_manager import APP_NAME, __version__, paths
+from network_manager import APP_NAME, __version__, demo, paths
 from network_manager.discovery import oui
 from network_manager.domain.errors import DomainError
 from network_manager.services import Services
@@ -106,6 +106,23 @@ class SettingsPage(QWidget):
         self.oui_label = _value("")
         vendors_layout.addWidget(self.oui_label)
 
+        # ---- démonstration
+        demo_card, demo_layout = _card("Démonstration")
+        demo_text = QLabel(
+            "Ouvre une seconde fenêtre avec une base fictive : trois sites, des VLAN, une douzaine "
+            "d'équipements (IPv4 et IPv6), des câbles LLDP, des scans et des interventions. "
+            "Votre base n'est ni lue ni modifiée, et la démo repart de zéro à chaque lancement.",
+            objectName="muted")
+        demo_text.setWordWrap(True)
+        demo_layout.addWidget(demo_text)
+        self.demo_button = QPushButton("Lancer la démonstration", objectName="primaryButton")
+        self.demo_button.clicked.connect(self.launch_demo)
+        demo_row = QHBoxLayout()
+        demo_row.addWidget(self.demo_button)
+        demo_row.addStretch()
+        demo_layout.addLayout(demo_row)
+        demo_card.setVisible(not demo.is_demo(services))  # inutile quand on est déjà dans la démo
+
         # ---- à propos
         about, about_layout = _card("À propos")
         about_layout.addWidget(_value(
@@ -120,7 +137,7 @@ class SettingsPage(QWidget):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(24, 20, 24, 20)
         layout.setSpacing(16)
-        for card in (appearance, database, vendors, about):
+        for card in (appearance, database, vendors, demo_card, about):
             layout.addWidget(card)
         layout.addStretch()
 
@@ -145,13 +162,25 @@ class SettingsPage(QWidget):
         self.restart_button.show()
         self.message.emit(f"Thème « {theme.MODES[mode]} » enregistré")
 
+    @staticmethod
+    def _start(arguments: list[str]) -> bool:
+        """Lance une nouvelle instance de l'application (exécutable ou mode développement)."""
+        if not getattr(sys, "frozen", False):  # hors exécutable PyInstaller : python -m network_manager
+            arguments = ["-m", "network_manager", *arguments]
+        result = QProcess.startDetached(sys.executable, arguments)
+        return result[0] if isinstance(result, tuple) else bool(result)  # PySide6 renvoie (succès, pid)
+
     def restart(self) -> None:
-        """Relance l'application (exécutable ou mode développement), puis ferme celle-ci."""
-        if getattr(sys, "frozen", False):  # exécutable construit par PyInstaller
-            QProcess.startDetached(sys.executable, sys.argv[1:])
+        """Relance l'application (avec les mêmes options, ex. --demo), puis ferme celle-ci."""
+        self._start(sys.argv[1:])
+        self.window().close()
+
+    def launch_demo(self) -> None:
+        """Ouvre la démonstration dans une fenêtre séparée ; celle-ci reste ouverte."""
+        if self._start([demo.ARGUMENT]):
+            self.message.emit("Démonstration lancée dans une nouvelle fenêtre")
         else:
-            QProcess.startDetached(sys.executable, ["-m", "network_manager"])
-        self.window().close()  # la fenêtre principale arrête proprement un éventuel scan en cours
+            QMessageBox.warning(self, "Démonstration", "Impossible de lancer la démonstration.")  # la fenêtre principale arrête proprement un éventuel scan en cours
 
     def backup(self) -> None:
         default = f"network-manager-{datetime.now():%Y%m%d-%H%M}.db"
