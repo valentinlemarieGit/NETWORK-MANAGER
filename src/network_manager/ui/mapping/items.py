@@ -1,14 +1,24 @@
-"""Objets dessinés sur la carte : équipement, groupe (réseau / VLAN), cadre de site, carte de site."""
+"""Objets dessinés sur la carte : équipement, groupe (réseau / VLAN), cadre de site, carte de site,
+câble découvert par LLDP."""
 
 from __future__ import annotations
 
 from collections.abc import Callable
 
-from PySide6.QtCore import QRectF, Qt
-from PySide6.QtGui import QBrush, QColor, QFont, QFontMetrics, QPainter, QPen
+from PySide6.QtCore import QPointF, QRectF, Qt
+from PySide6.QtGui import (
+    QBrush,
+    QColor,
+    QFont,
+    QFontMetrics,
+    QPainter,
+    QPainterPath,
+    QPainterPathStroker,
+    QPen,
+)
 from PySide6.QtWidgets import QGraphicsItem, QStyleOptionGraphicsItem, QWidget
 
-from network_manager.domain.models import Network
+from network_manager.domain.models import Network, PhysicalLink
 from network_manager.services.mapping_service import MapGroup, MapNode, SiteOverview
 from network_manager.ui import icons, theme
 from network_manager.ui.equipment_style import TYPE_ICONS, status_color
@@ -109,11 +119,11 @@ class GroupFrame(QGraphicsItem):
     def paint(self, painter: QPainter, option: QStyleOptionGraphicsItem, widget: QWidget | None = None) -> None:
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         rect = self._rect.adjusted(0.5, 0.5, -0.5, -0.5)
-        pen = QPen(QColor("#cbd5e1" if self.group.unassigned else "#bfdbfe"), 1.2)
+        pen = QPen(QColor(theme.UNASSIGNED_BORDER if self.group.unassigned else theme.GROUP_BORDER), 1.2)
         if self.group.unassigned:
             pen.setStyle(Qt.PenStyle.DashLine)
         painter.setPen(pen)
-        painter.setBrush(QColor("#f8fafc" if self.group.unassigned else "#f5f9ff"))
+        painter.setBrush(QColor(theme.UNASSIGNED_FILL if self.group.unassigned else theme.GROUP_FILL))
         painter.drawRoundedRect(rect, 10, 10)
 
         tag_width = 0
@@ -133,7 +143,7 @@ class GroupFrame(QGraphicsItem):
 
         if not self.group.nodes:
             _draw_text(painter, QRectF(16, self.HEADER, rect.width() - 32, NODE_HEIGHT),
-                       "Aucun équipement", _font(8.5), "#94a3b8", Qt.AlignmentFlag.AlignCenter)
+                       "Aucun équipement", _font(8.5), theme.PLACEHOLDER, Qt.AlignmentFlag.AlignCenter)
 
 
 class SiteFrame(QGraphicsItem):
@@ -213,7 +223,7 @@ class SiteCard(QGraphicsItem):
         networks = self.overview.networks
         if not networks:
             _draw_text(painter, QRectF(18, y, self.WIDTH - 36, self.ROW), "Aucun réseau déclaré",
-                       _font(8.5), "#94a3b8")
+                       _font(8.5), theme.PLACEHOLDER)
         for network in networks[:self.MAX_ROWS]:
             self._draw_network_row(painter, network, y)
             y += self.ROW
@@ -241,3 +251,87 @@ class SiteCard(QGraphicsItem):
 
     def mousePressEvent(self, event) -> None:  # noqa: N802
         self._on_open(self.overview.site.id)
+
+
+class LinkItem(QGraphicsItem):
+    """Câble entre deux équipements.
+
+    Il part du bas ou du haut d'une carte d'équipement et arrive en haut ou en bas de l'autre
+    (courbe en « S »). Deux équipements de la même rangée sont reliés par un arc passant sous
+    la rangée : un trait horizontal serait caché par les cartes situées entre eux.
+    Les noms de ports sont des étiquettes séparées (PortLabel), posées au-dessus des cartes.
+    """
+
+    def __init__(self, link: PhysicalLink, start: QPointF, end: QPointF, same_row: bool) -> None:
+        super().__init__()
+        self.link = link
+        self._hovered = False
+        self.setAcceptHoverEvents(True)
+        self.setZValue(1)  # au-dessus des cadres, sous les équipements (z = 2)
+        self.setToolTip(link_tooltip(link))
+        path = QPainterPath(start)
+        if same_row:
+            depth = min(60.0, 24 + abs(end.x() - start.x()) * 0.06)
+            path.cubicTo(start + QPointF(0, depth), end + QPointF(0, depth), end)
+        else:
+            bend = (end.y() - start.y()) / 2
+            path.cubicTo(start + QPointF(0, bend), end - QPointF(0, bend), end)
+        self._path = path
+        stroker = QPainterPathStroker()
+        stroker.setWidth(10)
+        self._shape = stroker.createStroke(path)
+
+    def boundingRect(self) -> QRectF:  # noqa: N802
+        return self._path.boundingRect().adjusted(-4, -4, 4, 4)
+
+    def shape(self) -> QPainterPath:
+        return self._shape
+
+    def hoverEnterEvent(self, event) -> None:  # noqa: N802
+        self._hovered = True
+        self.update()
+
+    def hoverLeaveEvent(self, event) -> None:  # noqa: N802
+        self._hovered = False
+        self.update()
+
+    def paint(self, painter: QPainter, option: QStyleOptionGraphicsItem, widget: QWidget | None = None) -> None:
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.setPen(QPen(QColor(theme.ACCENT), 3 if self._hovered else 2, Qt.PenStyle.SolidLine,
+                            Qt.PenCapStyle.RoundCap))
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        painter.drawPath(self._path)
+
+
+def link_tooltip(link: PhysicalLink) -> str:
+    seen = (link.last_seen_at or "")[:10]
+    seen = f"{seen[8:10]}/{seen[5:7]}/{seen[:4]}" if seen else "?"
+    return (f"Câble détecté par LLDP\n{link.equipment_a_name} · {link.port_a}\n"
+            f"{link.equipment_b_name} · {link.port_b}\nDernière observation : {seen}")
+
+
+class PortLabel(QGraphicsItem):
+    """Nom du port, posé à cheval sur le bord de la carte, là où le câble se branche."""
+
+    FONT = 7.5
+    HEIGHT = 16
+
+    def __init__(self, text: str, anchor: QPointF, tooltip: str) -> None:
+        super().__init__()
+        self.text = text
+        self._width = min(96.0, QFontMetrics(_font(self.FONT)).horizontalAdvance(text) + 12)
+        self.setPos(anchor.x() - self._width / 2, anchor.y() - self.HEIGHT / 2)
+        self.setZValue(3)  # au-dessus des équipements
+        self.setToolTip(tooltip)
+
+    def boundingRect(self) -> QRectF:  # noqa: N802
+        return QRectF(0, 0, self._width, self.HEIGHT)
+
+    def paint(self, painter: QPainter, option: QStyleOptionGraphicsItem, widget: QWidget | None = None) -> None:
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        rect = self.boundingRect().adjusted(0.5, 0.5, -0.5, -0.5)
+        painter.setPen(QPen(QColor(theme.ACCENT), 1))
+        painter.setBrush(QColor(theme.SURFACE))
+        painter.drawRoundedRect(rect, 8, 8)
+        _draw_text(painter, rect.adjusted(5, 0, -5, 0), self.text, _font(self.FONT), theme.TEXT,
+                   Qt.AlignmentFlag.AlignCenter)

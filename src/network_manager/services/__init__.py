@@ -17,6 +17,7 @@ from network_manager.services.network_service import NetworkService
 from network_manager.services.settings_service import SettingsService
 from network_manager.services.site_service import SiteService
 from network_manager.services.stats_service import StatsService
+from network_manager.services.topology_service import TopologyService
 from network_manager.services.vlan_service import VlanService
 
 
@@ -37,6 +38,8 @@ class Services:
     settings: SettingsService
     intervention_csv: InterventionCsvService
     """Import / export CSV des interventions (fichier distinct)."""
+    topology: TopologyService
+    """Liens physiques découverts par LLDP (SNMP)."""
 
     @classmethod
     def create(cls, conn: sqlite3.Connection) -> "Services":
@@ -47,4 +50,5 @@ class Services:
                    interventions,
                    CsvService(equipment, EquipmentRepository(conn), SiteRepository(conn)),
                    SettingsService(conn),
-                   InterventionCsvService(interventions, EquipmentRepository(conn), SiteRepository(conn)))
+                   InterventionCsvService(interventions, EquipmentRepository(conn), SiteRepository(conn)),
+                   TopologyService(conn))

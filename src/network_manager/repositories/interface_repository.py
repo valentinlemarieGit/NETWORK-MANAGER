@@ -71,6 +71,10 @@ class InterfaceRepository:
         ).fetchone()
         return to_interface(row) if row else None
 
+    def find_by_ip(self, ip_address: str) -> list[NetworkInterface]:
+        rows = self._conn.execute(_SELECT + " WHERE i.ip_address = ? ORDER BY i.id", (ip_address,)).fetchall()
+        return [to_interface(row) for row in rows]
+
     def find_by_ip_in_network(self, network_id: int, ip_num: int,
                               exclude_id: int | None = None) -> NetworkInterface | None:
         row = self._conn.execute(

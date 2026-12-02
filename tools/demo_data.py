@@ -16,6 +16,7 @@ import sys
 from network_manager import paths
 from network_manager.db import open_database
 from network_manager.discovery.arp import ArpReply
+from network_manager.discovery.lldp import FakeSnmpClient, lldp_agent, read_lldp
 from network_manager.domain.models import EquipmentStatus as S
 from network_manager.domain.models import EquipmentType as T
 from network_manager.domain.models import InterventionResult as R
@@ -78,6 +79,18 @@ def seed(sv: Services) -> None:
     ids = {}
     for equipment, interface in devices:
         ids[equipment.name] = sv.equipment.create(equipment, interface).id
+
+    # Câbles du cœur de réseau, tels qu'un switch Cisco les annoncerait en LLDP (SNMP simulé).
+    core_ports = {1: "Gi1/0/1", 2: "Gi1/0/2", 3: "Gi1/0/3", 4: "Gi1/0/4", 24: "Gi1/0/24", 48: "Te1/1/1"}
+    core = lldp_agent("SW-ALB-CORE", core_ports, [
+        (1, "00:1A:2B:3C:4D:01", "Gi0/0/0", "RTR-ALB-01", "192.168.1.1"),
+        (2, "00:09:0F:AA:00:01", "port1", "FW-ALB-01", "192.168.1.254"),
+        (3, "94:40:C9:00:00:10", "eth0", None, None),
+        (4, "B0:7B:25:00:00:12", "eth0", None, None),
+        (24, "74:AC:B9:00:00:40", "eth0", "AP-ALB-ETAGE1", "192.168.1.40"),
+    ])
+    report = read_lldp(FakeSnmpClient({"192.168.1.2": core}), "192.168.1.2", "public")
+    sv.topology.record(ids["SW-ALB-CORE"], report, seen_at="2026-12-01T08:00:00Z")
 
     # Historique de scans : nombre d'appareils détectés variable d'un scan à l'autre.
     known = [("192.168.1.1", "00:1A:2B:3C:4D:01"), ("192.168.1.2", "00:1A:2B:3C:4D:10"),

@@ -257,6 +257,8 @@ class Scan:
     site_id: int | None = None
     site_name: str | None = None
     interface_name: str | None = None
+    origin: str = "MANUAL"
+    """« MANUAL » (lancé à la main) ou « SCHEDULED » (scan automatique)."""
 
 
 @dataclass
@@ -306,3 +308,26 @@ class Equipment:
     primary_interface: NetworkInterface | None = None
     interfaces: list[NetworkInterface] = field(default_factory=list)
     interface_count: int = 0
+
+
+@dataclass
+class PhysicalLink:
+    """Câble entre deux équipements, observé par LLDP (port de chaque côté)."""
+
+    id: int | None
+    equipment_a_id: int
+    port_a: str
+    equipment_b_id: int
+    port_b: str
+    first_seen_at: str | None = None
+    last_seen_at: str | None = None
+    source: str = "LLDP"
+    # Valeurs lues par jointure
+    equipment_a_name: str | None = None
+    equipment_b_name: str | None = None
+
+    def other_end(self, equipment_id: int) -> tuple[int, str, str, str | None]:
+        """(id du voisin, port local, port du voisin, nom du voisin) vu depuis equipment_id."""
+        if equipment_id == self.equipment_a_id:
+            return self.equipment_b_id, self.port_a, self.port_b, self.equipment_b_name
+        return self.equipment_a_id, self.port_b, self.port_a, self.equipment_a_name

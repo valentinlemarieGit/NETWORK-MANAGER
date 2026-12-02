@@ -30,12 +30,9 @@ from PySide6.QtCore import QDateTime, QMargins, QPointF, Qt
 from PySide6.QtGui import QColor, QCursor, QFont, QPainter, QPen
 from PySide6.QtWidgets import QLabel, QToolTip, QWidget
 
-SERIES_1 = "#2a78d6"   # bleu
-SERIES_2 = "#eb6834"   # orange
-INK_SECONDARY = "#52514e"
-MUTED = "#898781"
-GRID = "#e1e0d9"
-AXIS = "#c3c2b7"
+from network_manager.ui import theme
+
+# Couleurs lues dans le thème (theme.CHART_1, CHART_2, CHART_INK…) : clair ou sombre.
 MAX_LABEL_LENGTH = 30
 
 
@@ -58,11 +55,11 @@ def _base_chart() -> QChart:
 
 
 def _style_axis(axis, grid: bool) -> None:
-    axis.setLabelsColor(QColor(MUTED))
+    axis.setLabelsColor(QColor(theme.CHART_MUTED))
     axis.setLabelsFont(_font(8.5))
-    axis.setLinePenColor(QColor(AXIS))
+    axis.setLinePenColor(QColor(theme.CHART_AXIS))
     axis.setGridLineVisible(grid)
-    axis.setGridLineColor(QColor(GRID))
+    axis.setGridLineColor(QColor(theme.CHART_GRID))
 
 
 def _view(chart: QChart, height: int) -> QChartView:
@@ -94,9 +91,9 @@ def bar_chart(items: list[tuple[str, int]], unit: str = "équipement(s)") -> QWi
     ordered = list(reversed(items))
 
     bars = QBarSet("")
-    bars.setColor(QColor(SERIES_1))
-    bars.setBorderColor(QColor(SERIES_1))
-    bars.setLabelColor(QColor(INK_SECONDARY))
+    bars.setColor(QColor(theme.CHART_1))
+    bars.setBorderColor(QColor(theme.CHART_1))
+    bars.setLabelColor(QColor(theme.CHART_INK))
     bars.setLabelFont(_font(8.5, bold=True))
     bars.append([value for _, value in ordered])
 
@@ -113,7 +110,7 @@ def bar_chart(items: list[tuple[str, int]], unit: str = "équipement(s)") -> QWi
     categories = QBarCategoryAxis()
     categories.append([_shorten(label) for label, _ in ordered])
     _style_axis(categories, grid=False)
-    categories.setLabelsColor(QColor(INK_SECONDARY))
+    categories.setLabelsColor(QColor(theme.CHART_INK))
     chart.addAxis(categories, Qt.AlignmentFlag.AlignLeft)
     series.attachAxis(categories)
 
@@ -148,7 +145,7 @@ def scan_history_chart(history: list[tuple[str, int, int]]) -> QWidget:
 
     detected = QLineSeries(name="Appareils détectés")
     known = QLineSeries(name="Dont déjà inventoriés")
-    for series, color in ((detected, SERIES_1), (known, SERIES_2)):
+    for series, color in ((detected, theme.CHART_1), (known, theme.CHART_2)):
         pen = QPen(QColor(color))
         pen.setWidthF(2)
         series.setPen(pen)
@@ -203,5 +200,5 @@ def scan_history_chart(history: list[tuple[str, int, int]]) -> QWidget:
     legend.setVisible(True)
     legend.setAlignment(Qt.AlignmentFlag.AlignTop)
     legend.setFont(_font(9))
-    legend.setLabelColor(QColor(INK_SECONDARY))
+    legend.setLabelColor(QColor(theme.CHART_INK))
     return _view(chart, 260)

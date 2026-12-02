@@ -1,0 +1,68 @@
+# Journal des versions
+
+Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et les numéros de
+version suivent le [versionnage sémantique](https://semver.org/lang/fr/) : `MAJEUR.MINEUR.CORRECTIF`.
+
+## [0.2.0] — 2026-12-02
+
+### Ajouts
+
+- **Scans automatiques** : planification toutes les 15 min, 30 min, 1 h ou 4 h ; garde-fous
+  revérifiés avant chaque scan ; alerte (barre des tâches et compteur dans le menu) quand un
+  nouvel appareil apparaît ; origine du scan (manuel ou automatique) conservée.
+- **Câbles par LLDP / SNMP** : lecture de la table LLDP des switchs, routeurs et bornes
+  (SNMP v2c, lecture seule, communauté jamais enregistrée) ; câbles dessinés sur la carte avec
+  le port de chaque côté, listés dans la fiche équipement et son export PDF.
+- **Thème sombre** (ou selon le réglage de Windows), choisi dans les Paramètres.
+- **Export PDF** de la cartographie (A4 paysage) et de la fiche équipement (A4 portrait).
+
+### Modifications
+
+- Schéma de base version 7 (migrations 006 et 007, appliquées automatiquement à l'ouverture).
+- Les paramètres de l'application sont enregistrés dans la base de données.
+- Cases à cocher redessinées, lisibles dans les deux thèmes.
+- Nouvelle dépendance : `pysnmp`.
+
+### Installation
+
+Télécharger `NetworkManager-0.2.0-windows.zip`, décompresser et lancer `NetworkManager.exe`.
+Une base existante (version 0.1.0) est mise à jour automatiquement au premier lancement ;
+pensez à en faire une copie avant (Paramètres → Sauvegarder une copie).
+
+Empreinte SHA-256 de l'archive :
+`0D1535C9DCB8843E9C5E9135952C042E285F1B38DE11D0C47211437E4223584F`
+
+## [0.1.0] — 2026-12-02
+
+Première version publique.
+
+### Fonctionnalités
+
+- **Tableau de bord** : indicateurs (sites, réseaux, VLAN, équipements, actifs et inconnus au
+  dernier scan), répartitions par site, type, VLAN et réseau, évolution des scans.
+- **Inventaire** : équipements avec plusieurs interfaces réseau ; réseau déduit de l'adresse IP
+  et VLAN hérité du réseau ; fiche détaillée ; filtres par site, réseau, VLAN, type et statut.
+- **Sites, réseaux, VLAN** : validation CIDR, sous-réseaux, détection des chevauchements,
+  calcul du masque, de la diffusion et de la plage d'hôtes.
+- **Network Discovery** : scan ARP du réseau local sans droits administrateur (API Windows
+  `SendARP`), constructeur d'après la MAC (registre OUI de l'IEEE), nom DNS, rapprochement
+  avec l'inventaire et import sélectif.
+- **Cartographie logique** : sites, réseaux ou VLAN, équipements ; zoom et navigation.
+- **Interventions** et **historique automatique** des modifications.
+- **Import / export CSV** en deux fichiers distincts : équipements et interventions.
+- **Paramètres** : informations sur la base et sauvegarde à chaud.
+
+### Installation
+
+Télécharger `NetworkManager-0.1.0-windows.zip`, décompresser l'archive et lancer
+`NetworkManager.exe` (Windows 10 ou 11, 64 bits). Aucune installation n'est nécessaire.
+
+Empreinte SHA-256 de l'archive :
+`67E70647F5F287EEEE99B46830831AA4A197259EE8540CC94E921C39C7B88B3B`
+
+### Limites connues
+
+- Le scan ARP ne découvre que le réseau local (niveau 2) : ni les VLAN, ni les équipements
+  situés derrière un routeur.
+- L'exécutable n'est pas signé : Windows SmartScreen peut afficher un avertissement au premier
+  lancement (« Informations complémentaires » puis « Exécuter quand même »).

@@ -22,6 +22,7 @@ from PySide6.QtWidgets import (
 )
 
 from network_manager.services.csv_format import ImportPreview
+from network_manager.ui import theme
 from network_manager.ui.widgets.table_model import Column, ObjectTableModel
 
 EQUIPMENT_COLUMNS = [
@@ -67,7 +68,7 @@ class CsvImportDialog(QDialog):
             Column("Ligne", lambda r: r.line, align_right=True),
             *columns,
             Column("Vérification", lambda r: "Valide" if r.ok else " · ".join(r.errors),
-                   color=lambda r: "#15803d" if r.ok else "#b91c1c"),
+                   color=lambda r: theme.SUCCESS if r.ok else theme.DANGER),
         ], self)
         model.set_rows(preview.rows)
         table = QTableView()

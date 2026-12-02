@@ -46,6 +46,7 @@ def _to_scan(row: sqlite3.Row) -> Scan:
         site_id=row["site_id"],
         site_name=row["site_name"],
         interface_name=row["interface_name"],
+        origin=row["origin"],
     )
 
 
@@ -71,10 +72,10 @@ class ScanRepository:
     def insert_scan(self, scan: Scan) -> int:
         cursor = self._conn.execute(
             """INSERT INTO scan (site_id, cidr, interface_name, method, started_at, finished_at,
-                                status, addresses_scanned, hosts_found)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                                status, addresses_scanned, hosts_found, origin)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
             (scan.site_id, scan.cidr, scan.interface_name, scan.method, scan.started_at, scan.finished_at,
-             scan.status, scan.addresses_scanned, scan.hosts_found),
+             scan.status, scan.addresses_scanned, scan.hosts_found, scan.origin),
         )
         return cursor.lastrowid
 

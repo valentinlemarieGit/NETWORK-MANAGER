@@ -1,14 +1,16 @@
-"""Paramètres : emplacement et sauvegarde de la base, base des constructeurs, à propos."""
+"""Paramètres : apparence, emplacement et sauvegarde de la base, constructeurs, à propos."""
 
 from __future__ import annotations
 
 import platform
+import sys
 from datetime import datetime
 
 import PySide6
-from PySide6.QtCore import Qt, QUrl, Signal, qVersion
+from PySide6.QtCore import QProcess, Qt, QUrl, Signal, qVersion
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (
+    QComboBox,
     QFileDialog,
     QFormLayout,
     QFrame,
@@ -24,6 +26,8 @@ from network_manager import APP_NAME, __version__, paths
 from network_manager.discovery import oui
 from network_manager.domain.errors import DomainError
 from network_manager.services import Services
+from network_manager.ui import theme
+from network_manager.ui.widgets import combo
 
 
 def _card(title: str) -> tuple[QFrame, QVBoxLayout]:
@@ -52,6 +56,24 @@ class SettingsPage(QWidget):
     def __init__(self, services: Services, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self._services = services
+
+        # ---- apparence
+        appearance, appearance_layout = _card("Apparence")
+        theme_row = QHBoxLayout()
+        theme_row.addWidget(QLabel("Thème", objectName="muted"))
+        self.theme_choice = QComboBox()
+        combo.fill(self.theme_choice, [(label, key) for key, label in theme.MODES.items()],
+                   selected=services.settings.get(theme.SETTING_KEY, "light"))
+        self.theme_choice.currentIndexChanged.connect(self._on_theme_changed)
+        theme_row.addWidget(self.theme_choice)
+        self.restart_button = QPushButton("Redémarrer maintenant")
+        self.restart_button.clicked.connect(self.restart)
+        self.restart_button.hide()
+        theme_row.addWidget(self.restart_button)
+        theme_row.addStretch()
+        appearance_layout.addLayout(theme_row)
+        self.theme_note = QLabel("Les couleurs sont appliquées au démarrage de l'application.", objectName="muted")
+        appearance_layout.addWidget(self.theme_note)
 
         # ---- base de données
         database, database_layout = _card("Base de données")
@@ -98,7 +120,7 @@ class SettingsPage(QWidget):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(24, 20, 24, 20)
         layout.setSpacing(16)
-        for card in (database, vendors, about):
+        for card in (appearance, database, vendors, about):
             layout.addWidget(card)
         layout.addStretch()
 
@@ -111,9 +133,25 @@ class SettingsPage(QWidget):
         self.path_label.setText(str(info.path))
         self.size_label.setText(_size(info.size_bytes))
         self.version_label.setText(f"version {info.schema_version} · SQLite {info.sqlite_version}")
+        count = f"{oui.size():,}".replace(",", " ")  # séparateur de milliers à la française
         self.oui_label.setText(
-            f"{oui.size():,} préfixes connus (registre de l'IEEE, fourni avec l'application). ".replace(",", " ")
-            + "Pour le mettre à jour : tools/update_oui.py (voir le README).")
+            f"{count} préfixes connus (registre de l'IEEE, fourni avec l'application). "
+            "Pour le mettre à jour : tools/update_oui.py (voir le README).")
+
+    def _on_theme_changed(self, *args) -> None:
+        mode = combo.value(self.theme_choice)
+        self._services.settings.set(theme.SETTING_KEY, mode)
+        self.theme_note.setText(f"Thème « {theme.MODES[mode]} » enregistré : il s'appliquera au prochain démarrage.")
+        self.restart_button.show()
+        self.message.emit(f"Thème « {theme.MODES[mode]} » enregistré")
+
+    def restart(self) -> None:
+        """Relance l'application (exécutable ou mode développement), puis ferme celle-ci."""
+        if getattr(sys, "frozen", False):  # exécutable construit par PyInstaller
+            QProcess.startDetached(sys.executable, sys.argv[1:])
+        else:
+            QProcess.startDetached(sys.executable, ["-m", "network_manager"])
+        self.window().close()  # la fenêtre principale arrête proprement un éventuel scan en cours
 
     def backup(self) -> None:
         default = f"network-manager-{datetime.now():%Y%m%d-%H%M}.db"

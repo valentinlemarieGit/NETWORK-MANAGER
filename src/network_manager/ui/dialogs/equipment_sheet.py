@@ -8,6 +8,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QDialog,
+    QFileDialog,
     QFormLayout,
     QFrame,
     QHBoxLayout,
@@ -31,6 +32,7 @@ from network_manager.ui.dialogs.interface_dialog import InterfaceDialog
 from network_manager.ui.dialogs.intervention_dialog import InterventionDialog
 from network_manager.ui.equipment_style import TYPE_ICONS, status_color
 from network_manager.ui.formatting import format_datetime
+from network_manager.ui.pdf_export import export_equipment, safe_filename
 from network_manager.ui.widgets.table_model import Column, ObjectTableModel
 
 
@@ -59,6 +61,9 @@ class EquipmentSheet(QDialog):
         self.status = QLabel(objectName="statusBadge")
         edit_button = QPushButton("Modifier l'équipement")
         edit_button.clicked.connect(self.edit_equipment)
+        pdf_button = QPushButton("Exporter en PDF")
+        pdf_button.setToolTip("Enregistrer la fiche complète (interfaces, historique) dans un fichier PDF")
+        pdf_button.clicked.connect(lambda: self.export_pdf())
 
         titles = QVBoxLayout()
         titles.setSpacing(2)
@@ -69,6 +74,7 @@ class EquipmentSheet(QDialog):
         header.addWidget(self.type_icon)
         header.addLayout(titles, stretch=1)
         header.addWidget(self.status)
+        header.addWidget(pdf_button)
         header.addWidget(edit_button)
 
         # ---- deux cartes d'informations côte à côte
@@ -128,6 +134,10 @@ class EquipmentSheet(QDialog):
             interface_buttons.addWidget(button)
         interfaces_layout.addLayout(interface_buttons)
         interfaces_layout.addWidget(self.interfaces_table)
+        self.cables = QLabel(objectName="muted")
+        self.cables.setWordWrap(True)
+        self.cables.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        interfaces_layout.addWidget(self.cables)
 
         # ---- historique : interventions (humaines) + modifications (automatiques)
         self.timeline_model = ObjectTableModel([
@@ -234,6 +244,11 @@ class EquipmentSheet(QDialog):
             self.values[key].setText(value or "—")
 
         self.interfaces_model.set_rows(e.interfaces)
+        cables = [link.other_end(e.id) for link in self._services.topology.links_for_equipment(e.id)]
+        self.cables.setText(
+            "Câbles détectés (LLDP) : " + " · ".join(f"{port} ⇄ {name} ({remote})"
+                                                      for _id, port, remote, name in sorted(cables, key=lambda c: c[1]))
+            if cables else "Aucun câble détecté par LLDP (Cartographie → « Câbles (LLDP)… »).")
         self.interfaces_table.resizeColumnsToContents()
         timeline = self._services.interventions.timeline(e.id)
         self.timeline_model.set_rows(timeline)
@@ -258,6 +273,14 @@ class EquipmentSheet(QDialog):
         self.primary_button.setEnabled(interface is not None and not interface.is_primary)
 
     # ------------------------------------------------------------------ actions
+
+    def export_pdf(self, path: str | None = None) -> None:
+        if path is None:
+            default = safe_filename(f"fiche-{self.equipment.name}") + ".pdf"
+            path, _ = QFileDialog.getSaveFileName(self, "Exporter la fiche", default, "Document PDF (*.pdf)")
+            if not path:
+                return
+        export_equipment(self._services, self._equipment_id, path)
 
     def edit_equipment(self) -> None:
         dialog = EquipmentDialog(self._services, self.equipment, parent=self)

@@ -4,6 +4,7 @@ from pathlib import Path
 
 from PySide6.QtCore import QSize
 from PySide6.QtWidgets import (
+    QApplication,
     QFrame,
     QHBoxLayout,
     QLabel,
@@ -94,6 +95,8 @@ class MainWindow(QMainWindow):
             page.message.connect(lambda text: self.statusBar().showMessage(text, 5000))
         if hasattr(page, "navigate"):
             page.navigate.connect(self.show_page)
+        if hasattr(page, "new_devices"):
+            page.new_devices.connect(lambda count, key=item.key: self.flag_page(key, count))
         return page
 
     def _build_navigation(self) -> QListWidget:
@@ -152,8 +155,18 @@ class MainWindow(QMainWindow):
         index = next(i for i, item in enumerate(NAV_ITEMS) if item.key == key)
         self.navigation.setCurrentRow(index)
 
+    def flag_page(self, key: str, count: int) -> None:
+        """Signale un événement sur une page qui n'est pas affichée : compteur dans le menu
+        (« Network Discovery (3) ») et icône de l'application qui clignote dans la barre des tâches."""
+        index = next(i for i, item in enumerate(NAV_ITEMS) if item.key == key)
+        if self.navigation.currentRow() == index:
+            return  # la page est déjà sous les yeux de l'utilisateur
+        self.navigation.item(index).setText(f"{NAV_ITEMS[index].label} ({count})")
+        QApplication.alert(self)
+
     def _show_page(self, index: int) -> None:
         if index < 0:
             return
         self.pages.setCurrentIndex(index)
         self.page_title.setText(NAV_ITEMS[index].label)
+        self.navigation.item(index).setText(NAV_ITEMS[index].label)  # la page est vue : compteur effacé

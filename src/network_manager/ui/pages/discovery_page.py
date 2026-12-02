@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from datetime import datetime, timedelta
 
-from PySide6.QtCore import QSortFilterProxyModel, Qt, QThread, Signal
+from PySide6.QtCore import QSortFilterProxyModel, Qt, QThread, QTimer, Signal
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QComboBox,
@@ -28,6 +29,8 @@ from network_manager.discovery.interfaces import LocalInterface, list_local_inte
 from network_manager.domain.models import MatchStatus, Scan
 from network_manager.services import Services
 from network_manager.services.discovery_service import DiscoveryRow, ScanRecord
+from network_manager.services.settings_service import SCHEDULE_INTERVALS, ScanSchedule
+from network_manager.ui import theme
 from network_manager.ui.dialogs.equipment_sheet import EquipmentSheet
 from network_manager.ui.dialogs.import_dialog import ImportDialog
 from network_manager.ui.formatting import format_datetime
@@ -35,14 +38,18 @@ from network_manager.ui.scan_worker import ScanWorker
 from network_manager.ui.widgets import combo
 from network_manager.ui.widgets.table_model import SORT_ROLE, Column, ObjectTableModel
 
-STATUS_COLORS = {
-    MatchStatus.NEW: "#2563eb",
-    MatchStatus.KNOWN: "#15803d",
-    MatchStatus.IP_CHANGED: "#b45309",
-    MatchStatus.MAC_UNKNOWN: "#b45309",
-    MatchStatus.IP_CONFLICT: "#b91c1c",
-    MatchStatus.MISSING: "#64748b",
+STATUS_ROLES = {
+    MatchStatus.NEW: "ACCENT",
+    MatchStatus.KNOWN: "SUCCESS",
+    MatchStatus.IP_CHANGED: "WARNING",
+    MatchStatus.MAC_UNKNOWN: "WARNING",
+    MatchStatus.IP_CONFLICT: "DANGER",
+    MatchStatus.MISSING: "NEUTRAL",
 }
+
+
+def match_color(status: MatchStatus) -> str:
+    return getattr(theme, STATUS_ROLES[status])
 
 
 def _card(title: str) -> tuple[QFrame, QVBoxLayout]:
@@ -54,8 +61,14 @@ def _card(title: str) -> tuple[QFrame, QVBoxLayout]:
     return card, layout
 
 
+SCHEDULE_LABELS = {0: "Désactivé", 15: "Toutes les 15 min", 30: "Toutes les 30 min",
+                   60: "Toutes les heures", 240: "Toutes les 4 heures"}
+
+
 class DiscoveryPage(QWidget):
     message = Signal(str)
+    new_devices = Signal(int)
+    """Émis après un scan AUTOMATIQUE qui a trouvé des appareils absents de l'inventaire."""
 
     def __init__(self, services: Services, parent: QWidget | None = None,
                  provider_factory: Callable[[], DiscoveryProvider] = arp.default_provider,
@@ -91,6 +104,18 @@ class DiscoveryPage(QWidget):
         self.status_label = QLabel(objectName="muted")
         self.status_label.setWordWrap(True)
 
+        # Scan automatique : une minuterie Qt (QTimer) relance le scan à intervalle régulier,
+        # tant que l'application est ouverte.
+        self.schedule_choice = QComboBox()
+        combo.fill(self.schedule_choice, [(SCHEDULE_LABELS[m], m) for m in SCHEDULE_INTERVALS])
+        self.schedule_info = QLabel(objectName="muted")
+        self.schedule_info.setWordWrap(True)
+        self._schedule = ScanSchedule()
+        self._next_scan_at: datetime | None = None
+        self._schedule_timer = QTimer(self)
+        self._schedule_timer.timeout.connect(self.run_scheduled_scan)
+        self._pending: dict = {}
+
         grid = QGridLayout()
         grid.setHorizontalSpacing(12)
         grid.setVerticalSpacing(8)
@@ -102,6 +127,9 @@ class DiscoveryPage(QWidget):
         grid.addWidget(self.range_info, 1, 2, 1, 3)
         grid.addWidget(QLabel("Site de ce réseau"), 2, 0)
         grid.addWidget(self.site_choice, 2, 1)
+        grid.addWidget(QLabel("Scan automatique"), 3, 0)
+        grid.addWidget(self.schedule_choice, 3, 1)
+        grid.addWidget(self.schedule_info, 3, 2, 1, 3)
         grid.setColumnStretch(4, 1)
 
         actions = QHBoxLayout()
@@ -126,10 +154,10 @@ class DiscoveryPage(QWidget):
         self.model = ObjectTableModel([
             Column("Adresse IP", lambda r: r.ip_address, monospace=True, sort_key=lambda r: r.ip_num),
             Column("Adresse MAC", lambda r: r.mac_address, monospace=True,
-                   color=lambda r: "#7c3aed" if r.random_mac else None),
+                   color=lambda r: theme.VIOLET if r.random_mac else None),
             Column("Constructeur", lambda r: r.vendor),
             Column("Nom DNS", lambda r: r.hostname),
-            Column("Rapprochement", lambda r: r.status.label, color=lambda r: STATUS_COLORS[r.status], bold=True),
+            Column("Rapprochement", lambda r: r.status.label, color=lambda r: match_color(r.status), bold=True),
             Column("Détail", lambda r: r.detail, empty=""),
         ], self)
         self.proxy = QSortFilterProxyModel(self)
@@ -192,6 +220,10 @@ class DiscoveryPage(QWidget):
         self.cancel_button.clicked.connect(self.cancel_scan)
         self._update_buttons()
 
+        # La planification enregistrée reprend dès l'ouverture de l'application.
+        self._apply_schedule(self._services.settings.schedule())
+        self.schedule_choice.currentIndexChanged.connect(self._on_schedule_changed)
+
     # ------------------------------------------------------------------ préparation
 
     def showEvent(self, event) -> None:  # noqa: N802
@@ -248,7 +280,7 @@ class DiscoveryPage(QWidget):
             network = policy.validate(self.range_edit.text(), self._local_networks())
         except policy.ScanNotAllowed as exc:
             self.range_info.setText(str(exc))
-            self.range_info.setStyleSheet("color: #b91c1c;")
+            self.range_info.setStyleSheet(f"color: {theme.DANGER};")
             self.scan_button.setEnabled(False)
             return
         self.range_info.setStyleSheet("")
@@ -258,11 +290,79 @@ class DiscoveryPage(QWidget):
     # ------------------------------------------------------------------ scan
 
     def start_scan(self) -> None:
+        """Scan lancé à la main, avec la plage et le site du formulaire."""
         try:
             network = policy.validate(self.range_edit.text(), self._local_networks())
         except policy.ScanNotAllowed as exc:
             QMessageBox.warning(self, "Scan impossible", str(exc))
             return
+        interface = self._selected_interface()
+        self._launch(network, combo.value(self.site_choice), interface.name if interface else None, scheduled=False)
+
+    # ------------------------------------------------------------------ scan automatique
+
+    def _on_schedule_changed(self, *args) -> None:
+        """L'utilisateur choisit un intervalle : on mémorise la plage et le site affichés."""
+        minutes = combo.value(self.schedule_choice)
+        schedule = ScanSchedule()
+        if minutes:
+            try:
+                network = policy.validate(self.range_edit.text(), self._local_networks())
+            except policy.ScanNotAllowed as exc:
+                QMessageBox.warning(self, "Scan automatique impossible", str(exc))
+            else:
+                schedule = ScanSchedule(minutes, str(network), combo.value(self.site_choice))
+        self._services.settings.save_schedule(schedule)
+        self._apply_schedule(schedule)
+        self.message.emit(f"Scan automatique activé : {SCHEDULE_LABELS[minutes].lower()} sur {schedule.cidr}"
+                          if schedule.enabled else "Scan automatique désactivé")
+
+    def _apply_schedule(self, schedule: ScanSchedule) -> None:
+        self._schedule = schedule
+        self.schedule_choice.blockSignals(True)
+        combo.select(self.schedule_choice, schedule.interval_minutes if schedule.enabled else 0)
+        self.schedule_choice.blockSignals(False)
+        if schedule.enabled:
+            self._schedule_timer.start(schedule.interval_minutes * 60_000)
+            self._next_scan_at = datetime.now() + timedelta(minutes=schedule.interval_minutes)
+        else:
+            self._schedule_timer.stop()
+            self._next_scan_at = None
+        self._update_schedule_info()
+
+    def _update_schedule_info(self) -> None:
+        if not self._schedule.enabled:
+            self.schedule_info.setText("Relance le scan à intervalle régulier, tant que l'application est ouverte.")
+            return
+        self.schedule_info.setText(
+            f"Plage {self._schedule.cidr} · prochain scan vers {self._next_scan_at:%H:%M} "
+            "(tant que l'application est ouverte)")
+
+    def run_scheduled_scan(self) -> None:
+        """Déclenché par la minuterie. Les règles de scan sont REVÉRIFIÉES à chaque fois : si le PC
+        a changé de réseau (portable emporté ailleurs), le scan est ignoré plutôt que de viser
+        un réseau qui n'est plus le réseau local autorisé."""
+        schedule = self._schedule
+        self._next_scan_at = datetime.now() + timedelta(minutes=schedule.interval_minutes)
+        self._update_schedule_info()
+        if not schedule.enabled or self._thread is not None:
+            return  # un scan est déjà en cours : on attendra le prochain déclenchement
+        try:
+            interfaces = self._interfaces_provider()
+        except Exception:  # noqa: BLE001
+            interfaces = []
+        try:
+            network = policy.validate(schedule.cidr, [i.network for i in interfaces if i.is_up])
+        except policy.ScanNotAllowed as exc:
+            self.message.emit(f"Scan automatique ignoré : {exc}")
+            return
+        interface = next((i for i in interfaces if network.subnet_of(i.network)), None)
+        self._launch(network, schedule.site_id, interface.name if interface else None, scheduled=True)
+
+    # ------------------------------------------------------------------ exécution d'un scan
+
+    def _launch(self, network, site_id: int | None, interface_name: str | None, scheduled: bool) -> None:
+        self._pending = {"site_id": site_id, "interface_name": interface_name, "scheduled": scheduled}
 
         # Le worker est « déplacé » dans un QThread : sa méthode run() s'exécutera dans ce thread.
         self._thread = QThread(self)
@@ -276,7 +376,7 @@ class DiscoveryPage(QWidget):
         self._set_scanning(True)
         self.progress.setRange(0, network.num_addresses - 2)
         self.progress.setValue(0)
-        self.status_label.setText(f"Scan de {network} en cours…")
+        self.status_label.setText(f"{'Scan automatique' if scheduled else 'Scan'} de {network} en cours…")
         self._thread.start()
 
     def shutdown(self) -> None:
@@ -299,23 +399,34 @@ class DiscoveryPage(QWidget):
 
     def _on_finished(self, replies: list, cancelled: bool) -> None:
         worker = self._worker
-        interface = self._selected_interface()
+        pending = self._pending
         # Retour dans le thread principal : on peut maintenant écrire en base.
         self.current_scan = self._services.discovery.record_scan(ScanRecord(
             cidr=str(worker.network), method=worker.method, started_at=worker.started_at,
             finished_at=worker.finished_at, addresses_scanned=self.progress.value(), replies=replies,
-            cancelled=cancelled, site_id=combo.value(self.site_choice),
-            interface_name=interface.name if interface else None,
+            cancelled=cancelled, site_id=pending["site_id"], interface_name=pending["interface_name"],
+            scheduled=pending["scheduled"],
         ))
         self._stop_thread()
         self._load_rows()
-        verb = "interrompu" if cancelled else "terminé"
-        self.message.emit(f"Scan {verb} : {len(replies)} appareil(s) détecté(s) sur {worker.network}")
+        if pending["scheduled"]:
+            new = self._services.discovery.new_device_count(self.current_scan.id)
+            self.message.emit(f"Scan automatique de {worker.network} : {len(replies)} appareil(s), "
+                              f"dont {new} nouveau(x)")
+            if new:
+                self.new_devices.emit(new)
+        else:
+            verb = "interrompu" if cancelled else "terminé"
+            self.message.emit(f"Scan {verb} : {len(replies)} appareil(s) détecté(s) sur {worker.network}")
 
     def _on_failed(self, error: str) -> None:
+        scheduled = self._pending.get("scheduled", False)
         self._stop_thread()
         self.status_label.setText(f"Le scan a échoué : {error}")
-        QMessageBox.critical(self, "Échec du scan", error)
+        if scheduled:
+            self.message.emit(f"Scan automatique en échec : {error}")  # pas de fenêtre bloquante
+        else:
+            QMessageBox.critical(self, "Échec du scan", error)
 
     def _stop_thread(self) -> None:
         if self._thread:
@@ -345,6 +456,7 @@ class DiscoveryPage(QWidget):
         if scan:
             site = f" · site {scan.site_name}" if scan.site_name else " · aucun site (rapprochement par IP global)"
             state = " (interrompu)" if scan.status == "CANCELLED" else ""
+            state += " (automatique)" if scan.origin == "SCHEDULED" else ""
             self.status_label.setText(
                 f"Scan du {format_datetime(scan.started_at)} sur {scan.cidr}{state} : {scan.hosts_found} appareil(s) "
                 f"sur {scan.addresses_scanned} adresse(s) · {scan.method}{site}")

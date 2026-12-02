@@ -101,7 +101,7 @@ QMainWindow, #content {
 }
 
 #warningHint {
-    color: #b45309;
+    color: @WARNING;
     font-size: 9pt;
 }
 
@@ -142,15 +142,45 @@ QComboBox::down-arrow {
     height: 14px;
 }
 
+/* Cases à cocher : dessinées ici, car le style Fusion trace leur cadre d'après la couleur de fond
+   (presque invisible en thème sombre). La coche est une image dont la couleur suit le thème. */
+QCheckBox::indicator, QAbstractItemView::indicator {
+    width: 14px;
+    height: 14px;
+    border: 1px solid @PLACEHOLDER;
+    border-radius: 4px;
+    background: @SURFACE;
+}
+
+QCheckBox::indicator:hover, QAbstractItemView::indicator:hover {
+    border-color: @ACCENT;
+}
+
+QCheckBox::indicator:checked, QAbstractItemView::indicator:checked {
+    background: @ACCENT;
+    border-color: @ACCENT;
+    image: url("@ICONS_DIR/@CHECK_ICON");
+}
+
+QCheckBox::indicator:disabled, QAbstractItemView::indicator:disabled {
+    border-color: @DISABLED_TEXT;
+    background: @BACKGROUND;
+}
+
+QCheckBox::indicator:checked:disabled, QAbstractItemView::indicator:checked:disabled {
+    background: @ACCENT_DISABLED;
+    border-color: @ACCENT_DISABLED;
+}
+
 #fieldError {
-    color: #dc2626;
+    color: @DANGER;
     font-size: 9pt;
 }
 
 #formError {
-    background: #fef2f2;
-    color: #991b1b;
-    border: 1px solid #fecaca;
+    background: @DANGER_BG;
+    color: @DANGER_STRONG;
+    border: 1px solid @DANGER_BORDER;
     border-radius: 6px;
     padding: 8px 10px;
 }
@@ -168,24 +198,24 @@ QPushButton:hover {
 }
 
 QPushButton:disabled {
-    color: #cbd5e1;
+    color: @DISABLED_TEXT;
 }
 
 #primaryButton {
     background: @ACCENT;
     border-color: @ACCENT;
-    color: white;
+    color: @ON_ACCENT;
     font-weight: 600;
 }
 
 #primaryButton:hover {
-    background: #1d4ed8;
+    background: @ACCENT_HOVER;
 }
 
 #primaryButton:disabled {
-    background: #bfdbfe;
-    border-color: #bfdbfe;
-    color: white;
+    background: @ACCENT_DISABLED;
+    border-color: @ACCENT_DISABLED;
+    color: @ON_ACCENT;
 }
 
 QToolButton {
@@ -237,11 +267,11 @@ QMenu::item:selected {
 }
 
 #dangerButton {
-    color: #b91c1c;
+    color: @DANGER;
 }
 
 #dangerButton:disabled {
-    color: #fca5a5;
+    color: @DANGER_DISABLED;
 }
 
 /* ---------- Tableaux ---------- */
@@ -254,7 +284,7 @@ QTableView {
 
 QTableView::item {
     padding: 6px 10px;
-    border-bottom: 1px solid #f1f5f9;
+    border-bottom: 1px solid @ROW_DIVIDER;
 }
 
 QHeaderView::section {

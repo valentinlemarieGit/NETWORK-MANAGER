@@ -39,8 +39,14 @@ def pixmap(name: str, color: str, size: int = 18) -> QPixmap:
     return result
 
 
-def icon(name: str, color: str = theme.TEXT_MUTED, selected_color: str = theme.ACCENT, size: int = 18) -> QIcon:
-    """Icône avec deux variantes : couleur normale et couleur quand l'élément est sélectionné."""
+def icon(name: str, color: str | None = None, selected_color: str | None = None, size: int = 18) -> QIcon:
+    """Icône avec deux variantes : couleur normale et couleur quand l'élément est sélectionné.
+
+    Les couleurs par défaut sont lues AU MOMENT DE L'APPEL (et non écrites dans la signature,
+    qui est évaluée une seule fois au chargement du module) : elles suivent ainsi le thème choisi.
+    """
+    color = color or theme.TEXT_MUTED
+    selected_color = selected_color or theme.ACCENT
     result = QIcon()
     result.addPixmap(pixmap(name, color, size), QIcon.Mode.Normal)
     result.addPixmap(pixmap(name, selected_color, size), QIcon.Mode.Selected)

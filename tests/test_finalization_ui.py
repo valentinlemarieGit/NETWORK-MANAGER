@@ -1,5 +1,6 @@
 """Écrans de la phase 9 : import CSV et paramètres."""
 
+from network_manager.db.migrations import load_migrations
 from network_manager.domain.models import EquipmentType as T
 from network_manager.services.equipment_service import EquipmentInput
 from network_manager.ui.dialogs.csv_import_dialog import EQUIPMENT_COLUMNS, INTERVENTION_COLUMNS, CsvImportDialog
@@ -50,4 +51,5 @@ def test_settings_page_shows_database_info(qtbot, services):
     qtbot.addWidget(page)
     page.show()
     assert page.path_label.text().endswith("test.db")
-    assert page.version_label.text().startswith("version 5")
+    latest = load_migrations()[-1].version
+    assert page.version_label.text().startswith(f"version {latest}")

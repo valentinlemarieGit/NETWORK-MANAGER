@@ -38,17 +38,22 @@ def main() -> None:
     app.setApplicationName(APP_NAME)
     app.setApplicationVersion(__version__)
     app.setWindowIcon(QIcon(str(files("network_manager").joinpath("resources", "app.png"))))
-    theme.apply(app)
 
     database_path = paths.database_path()
     try:
         connection = open_database(database_path)
     except Exception as exc:  # Erreur fatale : on prévient l'utilisateur au lieu de planter en silence.
         log.exception("Impossible d'ouvrir la base de données")
+        theme.apply(app)
         QMessageBox.critical(None, APP_NAME, f"Impossible d'ouvrir la base de données :\n{database_path}\n\n{exc}")
         sys.exit(1)
 
-    window = MainWindow(database_path, Services.create(connection))
+    # Le thème choisi est enregistré dans la base : on l'applique AVANT de créer les fenêtres.
+    services = Services.create(connection)
+    theme.set_mode(services.settings.get(theme.SETTING_KEY, "light"))
+    theme.apply(app)
+
+    window = MainWindow(database_path, services)
     window.show()
     exit_code = app.exec()  # Boucle d'événements Qt : tourne jusqu'à la fermeture de la fenêtre.
 

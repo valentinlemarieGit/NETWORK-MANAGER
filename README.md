@@ -1,9 +1,10 @@
 # Network Manager
 
 **Outil de bureau pour inventorier, découvrir et cartographier une infrastructure réseau.**
-Sites, réseaux, VLAN, équipements et interfaces, découverte ARP du réseau local,
-cartographie logique, tableau de bord et suivi des interventions — dans une application
-Windows locale, sans serveur ni base de données à installer.
+Sites, réseaux, VLAN, équipements et interfaces, découverte ARP du réseau local (manuelle
+ou planifiée), câbles découverts par LLDP / SNMP, cartographie exportable en PDF, tableau de
+bord et suivi des interventions — dans une application Windows locale, sans serveur ni base
+de données à installer.
 
 ![Tableau de bord](docs/screenshots/dashboard.png)
 
@@ -27,11 +28,12 @@ Windows locale, sans serveur ni base de données à installer.
 |---|---|
 | **Tableau de bord** | Indicateurs (sites, réseaux, VLAN, équipements, actifs et inconnus au dernier scan) ; répartition par site, type, VLAN et réseau ; évolution des appareils détectés au fil des scans. |
 | **Inventaire** | Équipements et **interfaces multiples** (IP, MAC, réseau, VLAN). Le réseau d'une interface est **déduit de son IP**, son VLAN de celui du réseau. Filtres, fiche détaillée, import / export CSV. |
-| **Network Discovery** | Scan ARP du réseau local **sans droits administrateur**, constructeur d'après la MAC, nom DNS, **rapprochement avec l'inventaire** et import sélectif. |
+| **Network Discovery** | Scan ARP du réseau local **sans droits administrateur**, constructeur d'après la MAC, nom DNS, **rapprochement avec l'inventaire** et import sélectif. **Scans automatiques** (toutes les 15 min à 4 h) avec alerte quand un nouvel appareil apparaît. |
 | **Sites, réseaux, VLAN** | Validation CIDR, sous-réseaux, détection des chevauchements, calcul du masque, de la diffusion et de la plage d'hôtes. |
-| **Cartographie** | Vue logique site → réseau / VLAN → équipements, zoomable et cliquable. Aucun câblage n'est inventé. |
+| **Cartographie** | Vue logique site → réseau / VLAN → équipements, zoomable et cliquable, **câbles découverts par LLDP** (lus par SNMP sur les switchs) avec le port de chaque côté. Aucun câblage n'est inventé. **Export PDF.** |
 | **Interventions** | Suivi des opérations, et **historique automatique** de chaque modification (champ, avant, après, origine). Import / export CSV dans un fichier distinct de l'inventaire. |
-| **Paramètres** | Emplacement et sauvegarde à chaud de la base, informations de version. |
+| **Fiche équipement** | Identification, interfaces, câbles, historique ; **export PDF**. |
+| **Paramètres** | **Thème clair, sombre ou selon Windows**, emplacement et sauvegarde à chaud de la base, informations de version. |
 
 <table>
 <tr>
@@ -40,7 +42,15 @@ Windows locale, sans serveur ni base de données à installer.
 </tr>
 <tr>
 <td align="center"><em>Scan ARP rapproché de l'inventaire : nouveau, connu, IP modifiée, conflit…</em></td>
-<td align="center"><em>Cartographie d'un site, regroupée par réseau</em></td>
+<td align="center"><em>Cartographie d'un site, regroupée par réseau, avec les câbles LLDP</em></td>
+</tr>
+<tr>
+<td><img src="docs/screenshots/lldp.png" alt="Découverte LLDP"></td>
+<td><img src="docs/screenshots/mapping-dark.png" alt="Thème sombre"></td>
+</tr>
+<tr>
+<td align="center"><em>Découverte des câbles par SNMP / LLDP (communauté jamais enregistrée)</em></td>
+<td align="center"><em>Thème sombre</em></td>
 </tr>
 <tr>
 <td><img src="docs/screenshots/inventory.png" alt="Inventaire"></td>
@@ -98,6 +108,8 @@ Rien n'est envoyé sur Internet.
 4. Sélectionner les nouveaux appareils, **Importer la sélection**, compléter nom et type.
 5. Compléter l'inventaire (emplacement, modèle…) depuis la **fiche** de chaque équipement.
 6. Suivre l'infrastructure avec le **tableau de bord**, la **cartographie** et les **interventions**.
+7. Optionnel : **Network Discovery → Scan automatique** pour surveiller le réseau, et
+   **Cartographie → Câbles (LLDP)…** pour dessiner les câbles entre switchs, routeurs et bornes.
 
 ### Import et export CSV
 
@@ -125,7 +137,9 @@ concernée) :
 | Interface | PySide6 (Qt 6), QtCharts | Framework d'applications de bureau professionnel (modèle / vue, scène graphique) |
 | Données | SQLite (`sqlite3` standard) | Base relationnelle complète dans un fichier : aucun serveur |
 | Réseau | `ctypes` + API Windows `SendARP`, `psutil` | Scan ARP sans privilèges ni pilote de capture |
-| Tests | pytest, pytest-qt | 197 tests : règles métier, base, interface |
+| SNMP | pysnmp (v2c, lecture seule) | Lecture standard de la table LLDP-MIB, quel que soit le constructeur |
+| PDF | `QPdfWriter`, `QTextDocument` (Qt) | Export vectoriel sans dépendance supplémentaire |
+| Tests | pytest, pytest-qt | 227 tests : règles métier, base, interface, vrai agent SNMP local |
 | Distribution | uv, PyInstaller | Environnement reproductible (`uv.lock`), exécutable autonome |
 
 ### Organisation en couches
@@ -140,7 +154,7 @@ repositories/  requêtes SQL paramétrées, une classe par table
 db/            connexion SQLite + migrations (db/sql/NNN_*.sql)
 
 domain/        objets métier, erreurs, calculs IPv4 et MAC (utilisé par toutes les couches)
-discovery/     interfaces locales, scan ARP, constructeurs (OUI), DNS inverse
+discovery/     interfaces locales, scan ARP, constructeurs (OUI), DNS inverse, LLDP par SNMP
 ```
 
 La logique métier ne dépend pas de l'interface : elle est testée sans ouvrir de fenêtre.
@@ -160,6 +174,7 @@ erDiagram
     SCAN ||--o{ SCAN_RESULT : produit
     EQUIPMENT ||--o{ INTERVENTION : subit
     EQUIPMENT ||--o{ EQUIPMENT_HISTORY : trace
+    EQUIPMENT ||--o{ PHYSICAL_LINK : "câblé à (LLDP)"
 ```
 
 ### Décisions notables
@@ -180,6 +195,14 @@ erDiagram
   sans trace, et l'origine (saisie manuelle, découverte réseau, import CSV) est conservée.
 - **Le scan tourne dans un `QThread`** et ne touche jamais la base (une connexion SQLite
   appartient à son thread) : il renvoie ses résultats par signal au thread principal.
+  L'interrogation SNMP suit le même principe.
+- **Un câble n'est enregistré qu'une fois**, quel que soit le côté qui l'annonce : l'équipement
+  de plus petit identifiant est toujours rangé en premier (contrainte `CHECK` en base).
+- **Les couleurs sont des rôles** (fond, texte secondaire, succès…) définis dans deux palettes
+  de mêmes clés : le thème sombre ne touche à aucun écran. Les exports PDF utilisent toujours
+  la palette claire.
+- **Les paramètres sont dans la base** (table `app_setting`) : ils suivent le fichier de
+  données lors d'une sauvegarde ou d'un changement de PC.
 
 ## Découverte réseau : fonctionnement et limites
 
@@ -202,14 +225,33 @@ signalées car elles peuvent changer.
   Une plage située derrière un routeur est refusée, car le système répondrait avec la MAC
   du routeur pour toutes les adresses.
 - Les VLAN ne sont pas découverts : ils sont saisis manuellement.
-- La cartographie est **logique** (appartenance aux réseaux et VLAN) : le câblage physique
-  n'étant pas connu, il n'est pas représenté.
+- Sans LLDP, la cartographie reste **logique** (appartenance aux réseaux et VLAN) : seuls
+  les câbles réellement annoncés par LLDP sont dessinés, jamais supposés.
 - Le scan est disponible sous Windows (et Linux via la table ARP du système).
+
+### Scans automatiques
+
+Toutes les 15 min, 30 min, 1 h ou 4 h, tant que l'application est ouverte. La plage et ses
+garde-fous sont **revérifiés avant chaque scan** : si le PC a changé de réseau (portable),
+le scan est ignoré. Un nouvel appareil fait clignoter l'application dans la barre des tâches
+et affiche un compteur sur « Network Discovery ».
+
+### Câbles par LLDP / SNMP
+
+Les équipements qui ont **LLDP** activé (switchs, routeurs, bornes, téléphones IP) connaissent
+leur voisin direct sur chaque port. L'application lit cette table (LLDP-MIB, standard IEEE
+802.1AB) par **SNMP v2c en lecture seule**, puis reconnaît chaque voisin dans l'inventaire
+par sa MAC, son adresse d'administration ou son nom. Un voisin inconnu est signalé, jamais créé.
+
+- La **communauté SNMP** est demandée à chaque recherche et **n'est jamais enregistrée**.
+- Un câble débranché disparaît à la recherche suivante ; si LLDP est désactivé sur un
+  équipement, ses câbles connus sont conservés.
+- Prérequis côté réseau : SNMP v2c activé, PC autorisé (liste d'accès), port UDP 161 ouvert.
 
 ## Développement
 
 ```powershell
-uv run pytest             # 197 tests (aucun paquet réseau envoyé : réseau simulé)
+uv run pytest             # 227 tests (réseau et SNMP simulés ; un agent SNMP local sur 127.0.0.1)
 uv run network-manager    # lancer l'application
 .\build.ps1               # construire dist\NetworkManager-<version>-windows.zip
 ```
@@ -221,10 +263,9 @@ Outils :
 
 ## Évolutions envisagées
 
-- **Topologie physique via SNMP / LLDP** : interroger les switchs pour connaître les liens réels
-  et les VLAN (l'interface `DiscoveryProvider` est prévue pour accueillir d'autres méthodes).
+- **SNMP v3** (authentification et chiffrement) et lecture des VLAN des ports de switch.
 - Découverte complémentaire : IPv6 (NDP), mDNS / SSDP pour de meilleurs noms d'appareils.
-- Thème sombre, export PDF de la cartographie, planification de scans réguliers.
+- Notification Windows (zone de notification) pour les scans automatiques, application réduite.
 
 ## Licence
 

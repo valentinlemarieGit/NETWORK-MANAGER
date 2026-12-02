@@ -1,8 +1,8 @@
 """Construction des données de la cartographie logique.
 
 Principe important : on ne représente QUE des relations enregistrées en base
-(site -> réseau / VLAN -> équipement). Aucun câblage physique n'est connu à ce stade,
-donc aucun n'est dessiné. Un équipement présent dans plusieurs réseaux (ex. un routeur)
+(site -> réseau / VLAN -> équipement), et les câbles réellement observés par LLDP.
+Aucun câblage n'est supposé. Un équipement présent dans plusieurs réseaux (ex. un routeur)
 apparaît dans chacun d'eux : c'est sa présence logique qui relie ces réseaux.
 
 Ce service ne connaît pas Qt : il produit des objets simples que l'interface dessine.
@@ -15,7 +15,8 @@ from dataclasses import dataclass, field
 from enum import StrEnum
 
 from network_manager.domain.errors import NotFoundError
-from network_manager.domain.models import EquipmentStatus, EquipmentType, Network, Site, Vlan
+from network_manager.domain.models import EquipmentStatus, EquipmentType, Network, PhysicalLink, Site, Vlan
+from network_manager.repositories.link_repository import LinkRepository
 from network_manager.repositories.mapping_repository import MappingRepository
 from network_manager.repositories.network_repository import NetworkRepository
 from network_manager.repositories.site_repository import SiteRepository
@@ -57,6 +58,8 @@ class SiteMap:
     site: Site
     group_by: GroupBy
     groups: list[MapGroup]
+    links: list[PhysicalLink] = field(default_factory=list)
+    """Câbles découverts par LLDP dont les DEUX extrémités sont sur la carte."""
 
     @property
     def equipment_count(self) -> int:
@@ -76,6 +79,7 @@ class MappingService:
         self._sites = SiteRepository(conn)
         self._networks = NetworkRepository(conn)
         self._vlans = VlanRepository(conn)
+        self._links = LinkRepository(conn)
 
     def overview(self) -> list[SiteOverview]:
         """Vue globale : chaque site avec ses réseaux et ses VLAN."""
@@ -134,7 +138,10 @@ class MappingService:
             group.subtitle = (group.subtitle + " · " if group.subtitle else "") + f"{count} équipement(s)"
         if unassigned.nodes:
             groups.append(unassigned)
-        return SiteMap(site, group_by, groups)
+        shown = {node.equipment_id for group in groups for node in group.nodes}
+        links = [link for link in self._links.list_for_site(site_id)
+                 if link.equipment_a_id in shown and link.equipment_b_id in shown]
+        return SiteMap(site, group_by, groups, links)
 
     def _network_groups(self, site_id: int) -> list[MapGroup]:
         return [

@@ -18,3 +18,5 @@ def test_demo_data_seeds_a_coherent_inventory(services):
     assert (dashboard.sites, dashboard.networks, dashboard.equipment) == (3, 4, 11)
     assert len(dashboard.scan_history) == 6
     assert len(services.interventions.list()) == 5
+    albi = next(s for s in services.sites.list() if s.code == "ALB")
+    assert len(services.topology.links_for_site(albi.id)) == 5

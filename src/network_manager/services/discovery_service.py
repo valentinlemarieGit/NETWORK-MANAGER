@@ -44,6 +44,8 @@ class ScanRecord:
     addresses_scanned: int
     replies: list[ArpReply]
     cancelled: bool = False
+    scheduled: bool = False
+    """Scan lancé automatiquement par la planification (et non par l'utilisateur)."""
     site_id: int | None = None
     interface_name: str | None = None
 
@@ -141,6 +143,7 @@ class DiscoveryService:
                 finished_at=record.finished_at, status="CANCELLED" if record.cancelled else "COMPLETED",
                 addresses_scanned=record.addresses_scanned, hosts_found=len(results),
                 site_id=record.site_id, interface_name=record.interface_name,
+                origin="SCHEDULED" if record.scheduled else "MANUAL",
             ))
             for result in results:
                 row = by_ip[result.ip_address]
@@ -219,6 +222,10 @@ class DiscoveryService:
         return sorted(rows, key=lambda row: row.ip_num)
 
     # ------------------------------------------------------------------ actions d'import
+
+    def new_device_count(self, scan_id: int) -> int:
+        """Appareils détectés par ce scan, absents de l'inventaire et pas encore importés."""
+        return sum(1 for row in self.rows(scan_id) if row.status == MatchStatus.NEW and not row.imported)
 
     def import_new(self, row: DiscoveryRow, data: NewEquipment) -> Equipment:
         """Crée l'équipement détecté, avec une interface (IP + MAC) ; le réseau est déduit de l'IP."""

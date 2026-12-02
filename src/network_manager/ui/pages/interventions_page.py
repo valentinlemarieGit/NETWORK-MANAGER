@@ -14,6 +14,7 @@ from PySide6.QtWidgets import (
 
 from network_manager.domain.errors import DomainError
 from network_manager.domain.models import Intervention, InterventionResult, InterventionType
+from network_manager.ui import theme
 from network_manager.ui.dialogs.csv_import_dialog import INTERVENTION_COLUMNS, CsvImportDialog
 from network_manager.repositories.intervention_repository import InterventionFilter
 from network_manager.services import Services
@@ -25,12 +26,16 @@ from network_manager.ui.widgets.crud_page import CrudPage
 from network_manager.ui.widgets.site_filter import SiteFilter
 from network_manager.ui.widgets.table_model import Column
 
-RESULT_COLORS = {
-    InterventionResult.SUCCESS: "#15803d",
-    InterventionResult.PARTIAL: "#b45309",
-    InterventionResult.FAILURE: "#b91c1c",
-    InterventionResult.PENDING: "#2563eb",
+RESULT_ROLES = {
+    InterventionResult.SUCCESS: "SUCCESS",
+    InterventionResult.PARTIAL: "WARNING",
+    InterventionResult.FAILURE: "DANGER",
+    InterventionResult.PENDING: "ACCENT",
 }
+
+
+def result_color(result: InterventionResult) -> str:
+    return getattr(theme, RESULT_ROLES[result])
 
 
 def _first_line(text: str) -> str:
@@ -62,7 +67,7 @@ class InterventionsPage(CrudPage):
             Column("Site", lambda i: i.site_name),
             Column("Type", lambda i: i.type.label),
             Column("Technicien", lambda i: i.technician),
-            Column("Résultat", lambda i: i.result.label, color=lambda i: RESULT_COLORS[i.result]),
+            Column("Résultat", lambda i: i.result.label, color=lambda i: result_color(i.result)),
             Column("Description", lambda i: _first_line(i.description)),
         ]
 
