@@ -3,6 +3,20 @@
 Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et les numéros de
 version suivent le [versionnage sémantique](https://semver.org/lang/fr/) : `MAJEUR.MINEUR.CORRECTIF`.
 
+## [Non publié]
+
+### Ajouts
+
+- **Sauvegarde imposée avant chaque import** (CSV des équipements, CSV des interventions,
+  découverte réseau) : si la copie échoue, l'import est annulé. Les 20 dernières sont conservées.
+- **Restauration d'une sauvegarde** depuis les Paramètres : liste des copies ou autre fichier,
+  contrôle du fichier, confirmation, et copie de la base actuelle avant remplacement.
+
+### Corrections
+
+- Une sauvegarde manuelle qui échoue n'efface plus l'ancien fichier du même nom.
+- Paramètres : la page défile dans une petite fenêtre, au lieu d'écraser les cartes et les boutons.
+
 ## [0.2.1] — 2026-12-02
 
 ### Ajouts

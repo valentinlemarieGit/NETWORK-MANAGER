@@ -91,6 +91,8 @@ class DiscoveryPage(QWidget):
         self._interfaces_provider = interfaces_provider
         self._interfaces: list[LocalInterface] = []
         self._thread: QThread | None = None
+        self._closed = False
+        """Page arrêtée (fermeture, restauration) : un résultat encore en attente est ignoré."""
         self._worker: ScanWorker | None = None
         self.current_scan: Scan | None = None
         self._all_rows: list[DiscoveryRow] = []
@@ -402,11 +404,11 @@ class DiscoveryPage(QWidget):
     def shutdown(self) -> None:
         """Fermeture de l'application pendant un scan : on l'annule et on attend la fin du thread.
         Détruire un QThread encore actif ferait planter l'application."""
+        self._closed = True
+        self._schedule_timer.stop()
         if self._thread is not None:
             self._worker.cancel()
-            self._worker.finished.disconnect(self._on_finished)  # rien à enregistrer : on quitte
-            self._thread.quit()
-            self._thread.wait()
+            self._stop_thread()
 
     def cancel_scan(self) -> None:
         if self._worker:
@@ -418,6 +420,8 @@ class DiscoveryPage(QWidget):
         self.progress.setFormat(f"{done} / {total} adresses")
 
     def _on_finished(self, replies: list, cancelled: bool) -> None:
+        if self._closed:
+            return
         worker = self._worker
         pending = self._pending
         # Retour dans le thread principal : on peut maintenant écrire en base.
@@ -440,6 +444,8 @@ class DiscoveryPage(QWidget):
             self.message.emit(f"Scan {verb} : {len(replies)} appareil(s) détecté(s) sur {worker.network}")
 
     def _on_failed(self, error: str) -> None:
+        if self._closed:
+            return
         scheduled = self._pending.get("scheduled", False)
         self._stop_thread()
         self.status_label.setText(f"Le scan a échoué : {error}")

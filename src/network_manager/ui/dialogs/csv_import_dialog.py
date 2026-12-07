@@ -22,6 +22,7 @@ from PySide6.QtWidgets import (
 )
 
 from network_manager.services.csv_format import ImportPreview
+from network_manager.domain.errors import DomainError
 from network_manager.ui import theme
 from network_manager.ui.widgets.table_model import Column, ObjectTableModel
 
@@ -60,7 +61,7 @@ class CsvImportDialog(QDialog):
                          f"{valid} valide(s), {total - valid} en erreur.", objectName="sectionTitle")
         hint = QLabel("Seules les lignes valides seront importées. Corrigez les autres dans le fichier, "
                       "puis importez-le de nouveau : les lignes déjà importées seront alors signalées "
-                      "comme doublons.", objectName="muted")
+                      "comme doublons. Une sauvegarde de la base est créée avant l'import.", objectName="muted")
         hint.setWordWrap(True)
         if preview.ignored_columns:
             hint.setText(hint.text() + f"\nColonnes ignorées : {', '.join(preview.ignored_columns)}.")
@@ -105,7 +106,12 @@ class CsvImportDialog(QDialog):
         layout.addWidget(buttons)
 
     def submit(self) -> None:
-        self.created, self.errors = self._apply(self._preview)
+        try:
+            self.created, self.errors = self._apply(self._preview)
+        except DomainError as exc:  # sauvegarde préalable impossible : rien n'a été importé
+            self.error_label.setText(str(exc))
+            self.error_label.show()
+            return
         if self.errors:
             # Cas rare : un doublon apparu entre l'aperçu et l'import. On l'affiche sans fermer.
             self.error_label.setText(f"{self.created} ligne(s) importée(s). Erreurs :\n" + "\n".join(self.errors))

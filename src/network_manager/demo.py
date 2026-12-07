@@ -24,18 +24,20 @@ from network_manager.domain.models import EquipmentType as T
 from network_manager.domain.models import InterventionResult as R
 from network_manager.domain.models import InterventionType as IT
 from network_manager.services import Services
+from network_manager.services.backup_service import FOLDER as BACKUP_FOLDER
 from network_manager.services.discovery_service import ScanRecord
 from network_manager.services.equipment_service import EquipmentInput as E
 from network_manager.services.equipment_service import InterfaceInput as I
 from network_manager.services.intervention_service import InterventionInput
 from network_manager.services.network_service import NetworkInput as N
+from network_manager.services.settings_service import DEMO_KEY
 from network_manager.services.site_service import SiteInput
 from network_manager.services.vlan_service import VlanInput
 
 log = logging.getLogger(__name__)
 
 TECHNICIAN = "Camille Martin"
-FLAG = "demo.active"
+FLAG = DEMO_KEY
 """Paramètre enregistré dans la base de démonstration : l'interface sait qu'elle est en démo."""
 ARGUMENT = "--demo"
 
@@ -54,6 +56,8 @@ def open_demo_database(path: Path | None = None) -> sqlite3.Connection:
     path.parent.mkdir(parents=True, exist_ok=True)
     for leftover in (path, path.with_name(path.name + "-wal"), path.with_name(path.name + "-shm")):
         leftover.unlink(missing_ok=True)
+    for backup in (path.parent / BACKUP_FOLDER).glob("*.db"):  # sauvegardes faites pendant la démo précédente
+        backup.unlink(missing_ok=True)
     connection = open_database(path)
     seed(Services.create(connection))
     log.info("Base de démonstration créée : %s", path)

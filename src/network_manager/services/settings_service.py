@@ -22,6 +22,9 @@ class DatabaseInfo:
     sqlite_version: str
 
 
+DEMO_KEY = "demo.active"
+"""Vaut « 1 » dans la base de démonstration (voir demo.py)."""
+
 SCHEDULE_INTERVALS = (0, 15, 30, 60, 240)
 """Intervalles proposés pour le scan automatique, en minutes (0 = désactivé)."""
 
@@ -108,13 +111,8 @@ class SettingsService:
         target = Path(target)
         if target.resolve() == self.database_path().resolve():
             raise ConflictError("Choisissez un autre fichier que la base en cours d'utilisation.")
-        target.parent.mkdir(parents=True, exist_ok=True)
-        if target.exists():
-            target.unlink()
-        destination = sqlite3.connect(target)
-        try:
-            self._conn.backup(destination)
-        finally:
-            destination.close()
+        from network_manager.services.backup_service import copy_database  # évite un import circulaire
+
+        copy_database(self._conn, target)
         log.info("Sauvegarde de la base vers %s", target)
         return target

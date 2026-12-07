@@ -34,7 +34,7 @@ de données à installer.
 | **Interventions** | Suivi des opérations, et **historique automatique** de chaque modification (champ, avant, après, origine). Import / export CSV dans un fichier distinct de l'inventaire. |
 | **Fiche équipement** | Identification, interfaces, câbles, historique ; **export PDF**. |
 | **Import / Export** | Tous les échanges de fichiers sur une page : CSV des équipements et CSV des interventions (**deux fichiers distincts**), cartographie en PDF (vue générale ou site choisi). |
-| **Paramètres** | **Thème clair, sombre ou selon Windows**, emplacement et sauvegarde à chaud de la base, informations de version. |
+| **Paramètres** | **Thème clair, sombre ou selon Windows**, sauvegarde à chaud et **restauration** de la base, démonstration, informations de version. |
 
 <table>
 <tr>
@@ -138,6 +138,21 @@ Deux fichiers distincts, chacun avec son modèle téléchargeable, depuis la pag
 - Les doublons sont détectés, avec la base comme à l'intérieur du fichier.
 - Format compatible Excel : séparateur `;`, UTF-8 avec BOM ; dates `AAAA-MM-JJ` ou `JJ/MM/AAAA`.
 
+### Sauvegardes et restauration
+
+- **Avant chaque import** (CSV des équipements, CSV des interventions, découverte réseau), une
+  copie de la base est créée d'office dans le sous-dossier `sauvegardes` du dossier des données.
+  Si cette copie échoue, **l'import est annulé** et rien n'est modifié.
+- **Paramètres → Restaurer une sauvegarde…** liste les copies avec leur date, leur motif et leur
+  contenu, ou permet de choisir un autre fichier. La base actuelle est copiée avant d'être
+  remplacée : une restauration peut donc être annulée.
+- Une sauvegarde d'une version antérieure est mise à jour automatiquement (sur une copie : le
+  fichier d'origine n'est pas modifié). Un fichier endommagé, étranger ou plus récent est refusé.
+- Les 20 dernières copies d'import sont conservées. Les copies manuelles et « avant restauration »
+  ne sont jamais supprimées par l'application.
+- Les sauvegardes sont sur le même disque que la base : pour vous protéger d'une panne, copiez-les
+  aussi ailleurs (clé USB, autre PC).
+
 ## Architecture et choix techniques
 
 | Rôle | Technologie | Pourquoi |
@@ -148,7 +163,7 @@ Deux fichiers distincts, chacun avec son modèle téléchargeable, depuis la pag
 | Réseau | `ctypes` + API Windows `SendARP`, `psutil` | Scan ARP sans privilèges ni pilote de capture |
 | SNMP | pysnmp (v2c, lecture seule) | Lecture standard de la table LLDP-MIB, quel que soit le constructeur |
 | PDF | `QPdfWriter`, `QTextDocument` (Qt) | Export vectoriel sans dépendance supplémentaire |
-| Tests | pytest, pytest-qt | 255 tests : règles métier, base, interface, vrai agent SNMP local |
+| Tests | pytest, pytest-qt | 277 tests : règles métier, base, interface, vrai agent SNMP local |
 | Distribution | uv, PyInstaller | Environnement reproductible (`uv.lock`), exécutable autonome |
 
 ### Organisation en couches
@@ -275,7 +290,7 @@ par sa MAC, son adresse d'administration ou son nom. Un voisin inconnu est signa
 ## Développement
 
 ```powershell
-uv run pytest             # 255 tests (réseau et SNMP simulés ; un agent SNMP local sur 127.0.0.1)
+uv run pytest             # 277 tests (réseau et SNMP simulés ; un agent SNMP local sur 127.0.0.1)
 uv run network-manager    # lancer l'application
 .\build.ps1               # construire dist\NetworkManager-<version>-windows.zip
 ```
@@ -287,11 +302,6 @@ Outils :
 
 ## Évolutions envisagées
 
-- **Sauvegarde automatique avant chaque import** : avant d'importer des données (CSV des
-  équipements ou des interventions, import depuis la découverte réseau), une copie de la base
-  est créée d'office, pour pouvoir revenir en arrière en cas d'erreur.
-- **Restauration d'une sauvegarde** : depuis les Paramètres, choisir une sauvegarde et la
-  recharger (avec confirmation et copie de la base actuelle avant remplacement).
 - **Réseaux IPv6** : déclarer les préfixes (`2a01:…::/64`) de chaque site et y rattacher
   automatiquement les adresses IPv6, comme les réseaux IPv4.
 - **SNMP v3** (authentification et chiffrement) et lecture des VLAN des ports de switch.

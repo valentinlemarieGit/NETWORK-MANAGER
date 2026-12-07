@@ -20,6 +20,7 @@ from network_manager.domain.errors import DomainError, ValidationError
 from network_manager.domain.models import ChangeSource, EquipmentStatus, EquipmentType
 from network_manager.repositories.equipment_repository import EquipmentRepository
 from network_manager.repositories.site_repository import SiteRepository
+from network_manager.services.backup_service import BackupService, Reason
 from network_manager.services.csv_format import (
     CsvFormatError,
     ImportPreview,
@@ -64,10 +65,11 @@ class EquipmentImport:
 
 class CsvService:
     def __init__(self, equipment: EquipmentService, equipment_repo: EquipmentRepository,
-                 sites: SiteRepository) -> None:
+                 sites: SiteRepository, backups: BackupService) -> None:
         self._equipment = equipment
         self._equipment_repo = equipment_repo
         self._sites = sites
+        self._backups = backups
 
     # ------------------------------------------------------------------ export
 
@@ -119,6 +121,8 @@ class CsvService:
     def apply(self, preview: ImportPreview) -> tuple[int, list[str]]:
         """Importe les lignes valides ; renvoie (nombre créé, erreurs survenues pendant l'import)."""
         created, errors = 0, []
+        if preview.valid_rows:  # sauvegarde imposée : si elle échoue, rien n'est importé
+            self._backups.before_import(Reason.EQUIPMENT_CSV)
         for row in preview.valid_rows:
             try:
                 self._equipment.create(row.data.equipment, row.data.interface, source=ChangeSource.IMPORT)

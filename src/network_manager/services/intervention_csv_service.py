@@ -24,6 +24,7 @@ from network_manager.domain.models import Equipment, InterventionResult, Interve
 from network_manager.repositories.equipment_repository import EquipmentRepository
 from network_manager.repositories.intervention_repository import InterventionFilter
 from network_manager.repositories.site_repository import SiteRepository
+from network_manager.services.backup_service import BackupService, Reason
 from network_manager.services.csv_format import ImportPreview, ImportRow, key, read_rows, write_rows
 from network_manager.services.intervention_service import InterventionInput, InterventionService
 
@@ -58,10 +59,11 @@ def parse_date(text: str) -> str | None:
 
 class InterventionCsvService:
     def __init__(self, interventions: InterventionService, equipment_repo: EquipmentRepository,
-                 sites: SiteRepository) -> None:
+                 sites: SiteRepository, backups: BackupService) -> None:
         self._interventions = interventions
         self._equipment_repo = equipment_repo
         self._sites = sites
+        self._backups = backups
 
     # ------------------------------------------------------------------ export
 
@@ -114,6 +116,8 @@ class InterventionCsvService:
 
     def apply(self, preview: ImportPreview) -> tuple[int, list[str]]:
         created, errors = 0, []
+        if preview.valid_rows:  # sauvegarde imposée : si elle échoue, rien n'est importé
+            self._backups.before_import(Reason.INTERVENTION_CSV)
         for row in preview.valid_rows:
             i = row.data
             try:

@@ -24,6 +24,7 @@ from PySide6.QtWidgets import (
 from network_manager.domain.errors import DomainError
 from network_manager.domain.models import EquipmentStatus, EquipmentType, MatchStatus
 from network_manager.services import Services
+from network_manager.services.backup_service import Reason
 from network_manager.services.discovery_service import DiscoveryRow, NewEquipment, suggested_name
 from network_manager.ui.equipment_style import type_icon
 from network_manager.ui.widgets import combo
@@ -102,7 +103,8 @@ class ImportDialog(QDialog):
                 layout.addWidget(check)
 
         note = QLabel("Les informations déjà saisies dans l'inventaire ne sont modifiées que pour les "
-                      "actions cochées ci-dessus.", objectName="muted")
+                      "actions cochées ci-dessus. Une sauvegarde de la base est créée avant l'import.",
+                      objectName="muted")
         note.setWordWrap(True)
         layout.addWidget(note)
 
@@ -122,6 +124,15 @@ class ImportDialog(QDialog):
     def submit(self) -> None:
         """Applique chaque action séparément : une erreur sur une ligne n'empêche pas les autres."""
         self.errors.clear()
+        pending = any(not r.imported for r in self.new_rows) or any(
+            check.isChecked() and not r.imported for r, check in zip(self.update_rows, self.update_checks, strict=True))
+        if pending:
+            try:  # une seule sauvegarde pour tout le lot ; si elle échoue, rien n'est importé
+                self._services.backups.before_import(Reason.DISCOVERY)
+            except DomainError as exc:
+                self.error_label.setText(str(exc))
+                self.error_label.show()
+                return
         for row, name, kind in zip(self.new_rows, self.name_edits, self.type_combos, strict=True):
             if row.imported:
                 continue

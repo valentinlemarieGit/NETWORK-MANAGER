@@ -7,6 +7,7 @@ from dataclasses import dataclass
 
 from network_manager.repositories.equipment_repository import EquipmentRepository
 from network_manager.repositories.site_repository import SiteRepository
+from network_manager.services.backup_service import BackupService
 from network_manager.services.csv_service import CsvService
 from network_manager.services.discovery_service import DiscoveryService
 from network_manager.services.equipment_service import EquipmentService
@@ -40,15 +41,18 @@ class Services:
     """Import / export CSV des interventions (fichier distinct)."""
     topology: TopologyService
     """Liens physiques découverts par LLDP (SNMP)."""
+    backups: BackupService
+    """Sauvegardes imposées avant un import, et restauration."""
 
     @classmethod
     def create(cls, conn: sqlite3.Connection) -> "Services":
         equipment = EquipmentService(conn)
         interventions = InterventionService(conn)
+        backups = BackupService(conn)
         return cls(SiteService(conn), VlanService(conn), NetworkService(conn), equipment,
                    MappingService(conn), DiscoveryService(conn, equipment), StatsService(conn),
                    interventions,
-                   CsvService(equipment, EquipmentRepository(conn), SiteRepository(conn)),
+                   CsvService(equipment, EquipmentRepository(conn), SiteRepository(conn), backups),
                    SettingsService(conn),
-                   InterventionCsvService(interventions, EquipmentRepository(conn), SiteRepository(conn)),
-                   TopologyService(conn))
+                   InterventionCsvService(interventions, EquipmentRepository(conn), SiteRepository(conn), backups),
+                   TopologyService(conn), backups)

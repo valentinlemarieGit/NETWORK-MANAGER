@@ -18,6 +18,7 @@ from PySide6.QtWidgets import (
     QLabel,
     QMessageBox,
     QPushButton,
+    QScrollArea,
     QVBoxLayout,
     QWidget,
 )
@@ -26,7 +27,10 @@ from network_manager import APP_NAME, __version__, demo, paths
 from network_manager.discovery import oui
 from network_manager.domain.errors import DomainError
 from network_manager.services import Services
+from network_manager.services.backup_service import Reason
 from network_manager.ui import theme
+from network_manager.ui.dialogs.restore_dialog import RestoreDialog
+from network_manager.ui.formatting import format_size
 from network_manager.ui.widgets import combo
 
 
@@ -46,12 +50,12 @@ def _value(text: str) -> QLabel:
     return label
 
 
-def _size(size: int) -> str:
-    return f"{size / 1024:.0f} Ko" if size < 1024 * 1024 else f"{size / 1024 / 1024:.1f} Mo"
-
-
 class SettingsPage(QWidget):
     message = Signal(str)
+    restoring = Signal()
+    """La base va être remplacée : la fenêtre principale arrête les scans en cours."""
+    restored = Signal(str)
+    """Restauration terminée (réussie ou non) : toutes les pages sont à recréer."""
 
     def __init__(self, services: Services, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -94,9 +98,12 @@ class SettingsPage(QWidget):
         buttons = QHBoxLayout()
         backup = QPushButton("Sauvegarder une copie…", objectName="primaryButton")
         open_folder = QPushButton("Ouvrir le dossier des données")
+        restore = QPushButton("Restaurer une sauvegarde…")
         backup.clicked.connect(self.backup)
+        restore.clicked.connect(self.restore)
         open_folder.clicked.connect(lambda: QDesktopServices.openUrl(QUrl.fromLocalFile(str(paths.data_dir()))))
         buttons.addWidget(backup)
+        buttons.addWidget(restore)
         buttons.addWidget(open_folder)
         buttons.addStretch()
         database_layout.addLayout(buttons)
@@ -134,7 +141,16 @@ class SettingsPage(QWidget):
         credits.setWordWrap(True)
         about_layout.addWidget(credits)
 
-        layout = QVBoxLayout(self)
+        # Page défilante : dans une petite fenêtre, les cartes gardent leur hauteur au lieu d'être écrasées.
+        content = QWidget(objectName="content")
+        self.scroll = QScrollArea(widgetResizable=True)
+        self.scroll.setFrameShape(QFrame.Shape.NoFrame)
+        self.scroll.setWidget(content)
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.addWidget(self.scroll)
+
+        layout = QVBoxLayout(content)
         layout.setContentsMargins(24, 20, 24, 20)
         layout.setSpacing(16)
         for card in (appearance, database, vendors, demo_card, about):
@@ -148,7 +164,7 @@ class SettingsPage(QWidget):
     def refresh(self) -> None:
         info = self._services.settings.info()
         self.path_label.setText(str(info.path))
-        self.size_label.setText(_size(info.size_bytes))
+        self.size_label.setText(format_size(info.size_bytes))
         self.version_label.setText(f"version {info.schema_version} · SQLite {info.sqlite_version}")
         count = f"{oui.size():,}".replace(",", " ")  # séparateur de milliers à la française
         self.oui_label.setText(
@@ -173,18 +189,20 @@ class SettingsPage(QWidget):
     def restart(self) -> None:
         """Relance l'application (avec les mêmes options, ex. --demo), puis ferme celle-ci."""
         self._start(sys.argv[1:])
-        self.window().close()
+        self.window().close()  # la fenêtre principale arrête proprement un éventuel scan en cours
 
     def launch_demo(self) -> None:
         """Ouvre la démonstration dans une fenêtre séparée ; celle-ci reste ouverte."""
         if self._start([demo.ARGUMENT]):
             self.message.emit("Démonstration lancée dans une nouvelle fenêtre")
         else:
-            QMessageBox.warning(self, "Démonstration", "Impossible de lancer la démonstration.")  # la fenêtre principale arrête proprement un éventuel scan en cours
+            QMessageBox.warning(self, "Démonstration", "Impossible de lancer la démonstration.")
 
     def backup(self) -> None:
-        default = f"network-manager-{datetime.now():%Y%m%d-%H%M}.db"
-        target, _ = QFileDialog.getSaveFileName(self, "Sauvegarder la base", str(paths.data_dir() / default),
+        folder = self._services.backups.folder()  # proposé par défaut : la copie apparaîtra dans la liste
+        folder.mkdir(parents=True, exist_ok=True)
+        default = f"{datetime.now():%Y%m%d-%H%M%S}-{Reason.MANUAL}.db"
+        target, _ = QFileDialog.getSaveFileName(self, "Sauvegarder la base", str(folder / default),
                                                 "Base SQLite (*.db)")
         if not target:
             return
@@ -194,3 +212,17 @@ class SettingsPage(QWidget):
             QMessageBox.warning(self, "Sauvegarde impossible", str(exc))
             return
         self.message.emit(f"Base sauvegardée : {saved}")
+
+    def restore(self) -> None:
+        dialog = RestoreDialog(self._services, self)
+        dialog.exec()
+        if dialog.chosen is None:
+            return
+        self.restoring.emit()
+        try:
+            previous = self._services.backups.restore(dialog.chosen)
+        except DomainError as exc:
+            QMessageBox.warning(self, "Restauration impossible", str(exc))
+            self.restored.emit("Restauration annulée : vos données n'ont pas été modifiées")
+            return
+        self.restored.emit(f"Sauvegarde restaurée. Base précédente conservée : {previous.name}")

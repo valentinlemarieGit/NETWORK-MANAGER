@@ -71,3 +71,14 @@ def test_demo_button_hidden_inside_the_demo(qtbot, services):
     qtbot.addWidget(page)
     page.show()
     assert not page.demo_button.isVisible()
+
+
+def test_settings_scroll_instead_of_crushing_the_cards(qtbot, tmp_path, services):
+    window = MainWindow(tmp_path / "test.db", services)
+    qtbot.addWidget(window)
+    window.resize(1024, 640)  # taille minimale de la fenêtre
+    window.show()
+    window.show_page("settings")
+    page = window.pages.currentWidget()
+    qtbot.waitUntil(lambda: page.scroll.verticalScrollBar().maximum() > 0)
+    assert page.demo_button.height() >= page.demo_button.sizeHint().height()

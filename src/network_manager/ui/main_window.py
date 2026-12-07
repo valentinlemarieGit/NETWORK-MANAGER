@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-from PySide6.QtCore import QSize
+from PySide6.QtCore import QSize, QTimer
 from PySide6.QtWidgets import (
     QApplication,
     QFrame,
@@ -105,6 +105,10 @@ class MainWindow(QMainWindow):
             page.message.connect(lambda text: self.statusBar().showMessage(text, 5000))
         if hasattr(page, "navigate"):
             page.navigate.connect(self.show_page)
+        if hasattr(page, "restoring"):
+            page.restoring.connect(self._stop_pages)
+            # Reporté après la fin du signal : la page Paramètres va elle-même être remplacée.
+            page.restored.connect(lambda text: QTimer.singleShot(0, self, lambda: self.reload_pages(text)))
         if hasattr(page, "new_devices"):
             page.new_devices.connect(lambda count, key=item.key: self.flag_page(key, count))
         return page
@@ -154,11 +158,28 @@ class MainWindow(QMainWindow):
 
     def closeEvent(self, event) -> None:  # noqa: N802 (nom imposé par Qt)
         """Avant de fermer : chaque page qui a un travail en cours (scan) l'arrête proprement."""
+        self._stop_pages()
+        super().closeEvent(event)
+
+    def _stop_pages(self) -> None:
         for index in range(self.pages.count()):
             shutdown = getattr(self.pages.widget(index), "shutdown", None)
             if shutdown:
                 shutdown()
-        super().closeEvent(event)
+
+    def reload_pages(self, message: str = "") -> None:
+        """Recrée toutes les pages : après une restauration, aucune ne doit garder d'anciennes données."""
+        current = self.navigation.currentRow()
+        while self.pages.count():
+            page = self.pages.widget(0)
+            self.pages.removeWidget(page)
+            page.deleteLater()
+        for index, item in enumerate(NAV_ITEMS):
+            self.navigation.item(index).setText(item.label)  # efface un éventuel compteur
+            self.pages.addWidget(self._create_page(item))
+        self._show_page(current)
+        if message:
+            self.statusBar().showMessage(message, 10000)
 
     def show_page(self, key: str) -> None:
         """Affiche la page de navigation « key » (ex. depuis un bouton du tableau de bord)."""
