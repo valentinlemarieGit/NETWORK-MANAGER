@@ -1,6 +1,6 @@
 [project]
 name = "network-manager"
-version = "0.2.1"
+version = "0.2.2"
 description = "Outil local d'inventaire, de découverte ARP et de cartographie réseau"
 readme = "README.md"
 license = "MIT"

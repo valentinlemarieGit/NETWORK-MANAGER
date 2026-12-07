@@ -3,7 +3,7 @@
 Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et les numéros de
 version suivent le [versionnage sémantique](https://semver.org/lang/fr/) : `MAJEUR.MINEUR.CORRECTIF`.
 
-## [Non publié]
+## [0.2.2] — 2026-12-07
 
 ### Ajouts
 
@@ -16,6 +16,15 @@ version suivent le [versionnage sémantique](https://semver.org/lang/fr/) : `MAJ
 
 - Une sauvegarde manuelle qui échoue n'efface plus l'ancien fichier du même nom.
 - Paramètres : la page défile dans une petite fenêtre, au lieu d'écraser les cartes et les boutons.
+
+### Installation
+
+Télécharger `NetworkManager-0.2.2-windows.zip`, décompresser et lancer `NetworkManager.exe`.
+Une base d'une version antérieure est mise à jour automatiquement au premier lancement ;
+pensez à en faire une copie avant (Paramètres → Sauvegarder une copie).
+
+Empreinte SHA-256 de l'archive :
+`0F70768AA7A7D6ED9AC792BD05985AA19ABA18BC9C84FF06AF7FA73853E45C84`
 
 ## [0.2.1] — 2026-12-02
 
