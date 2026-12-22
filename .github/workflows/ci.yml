@@ -1,0 +1,93 @@
+# Intégration continue et publication.
+#
+# - Pull request                : tests.
+# - Push sur main               : tests, puis construction et essai de l'exécutable.
+# - Tag « v0.2.3 »              : tests, construction, essai, puis Release GitHub avec le zip.
+#
+# Chaque étape dépend de la précédente : une Release ne peut pas sortir si un test échoue, si
+# l'exécutable ne démarre pas ou si les numéros de version ne concordent pas.
+#
+# Les actions externes sont désignées par leur empreinte de commit (et non par un numéro de
+# version, qui peut être déplacé) : le code exécuté ici ne change pas à notre insu.
+
+name: CI
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  UV_VERSION: "0.13.10"
+
+jobs:
+  tests:
+    name: Tests
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: false
+      - run: uv sync --frozen
+      - run: uv run --frozen pytest
+
+  build:
+    name: Exécutable Windows
+    needs: tests
+    if: github.event_name == 'push'
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: false
+      - name: Construire l'archive
+        shell: pwsh
+        run: ./build.ps1
+      - name: Essayer l'exécutable
+        shell: pwsh
+        run: uv run --frozen python tools/check_executable.py (Get-Item dist/*.zip).FullName
+      - name: Préparer les notes de version
+        if: github.ref_type == 'tag'
+        shell: pwsh
+        run: uv run --frozen python tools/release_notes.py $env:GITHUB_REF_NAME (Get-Item dist/*.zip).FullName dist/notes.md
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release
+          path: |
+            dist/*.zip
+            dist/notes.md
+          if-no-files-found: error
+          retention-days: 7
+
+  release:
+    name: Release GitHub
+    needs: build
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write # seul ce job peut écrire dans le dépôt, et il n'exécute pas le code du projet
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+      - name: Publier
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        # gh crée un brouillon, y joint le zip, puis publie : jamais de Release sans archive.
+        run: gh release create "$GITHUB_REF_NAME" ./*.zip --verify-tag --title "$GITHUB_REF_NAME" --notes-file notes.md

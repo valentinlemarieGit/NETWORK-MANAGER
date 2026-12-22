@@ -1,5 +1,7 @@
 # Network Manager
 
+[![CI](https://github.com/valentinlemarieGit/NETWORK-MANAGER/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/valentinlemarieGit/NETWORK-MANAGER/actions/workflows/ci.yml)
+
 **Outil de bureau pour inventorier, découvrir et cartographier une infrastructure réseau.**
 Sites, réseaux, VLAN, équipements et interfaces, découverte ARP du réseau local (manuelle
 ou planifiée), câbles découverts par LLDP / SNMP, cartographie exportable en PDF, tableau de
@@ -163,7 +165,7 @@ Deux fichiers distincts, chacun avec son modèle téléchargeable, depuis la pag
 | Réseau | `ctypes` + API Windows `SendARP`, `psutil` | Scan ARP sans privilèges ni pilote de capture |
 | SNMP | pysnmp (v2c, lecture seule) | Lecture standard de la table LLDP-MIB, quel que soit le constructeur |
 | PDF | `QPdfWriter`, `QTextDocument` (Qt) | Export vectoriel sans dépendance supplémentaire |
-| Tests | pytest, pytest-qt | 279 tests : règles métier, base, interface, vrai agent SNMP local |
+| Tests | pytest, pytest-qt | 289 tests : règles métier, base, interface, vrai agent SNMP local |
 | Distribution | uv, PyInstaller | Environnement reproductible (`uv.lock`), exécutable autonome |
 
 ### Organisation en couches
@@ -290,7 +292,7 @@ par sa MAC, son adresse d'administration ou son nom. Un voisin inconnu est signa
 ## Développement
 
 ```powershell
-uv run pytest             # 279 tests (réseau et SNMP simulés ; un agent SNMP local sur 127.0.0.1)
+uv run pytest             # 289 tests (réseau et SNMP simulés ; un agent SNMP local sur 127.0.0.1)
 uv run network-manager    # lancer l'application
 .\build.ps1               # construire dist\NetworkManager-<version>-windows.zip
 ```
@@ -298,7 +300,26 @@ uv run network-manager    # lancer l'application
 Outils :
 - `tools/demo_data.py` : base de démonstration dans un dossier précis (sinon : option `--demo`) ;
 - `tools/update_oui.py` : mise à jour du registre des constructeurs (fichier `oui.csv` de l'IEEE) ;
-- `tools/make_icon.py` : génération de l'icône de l'application.
+- `tools/make_icon.py` : génération de l'icône de l'application ;
+- `tools/check_executable.py` : essai de l'archive Windows (démarrage, démonstration, arrêt) ;
+- `tools/release_notes.py` : texte d'une Release, repris du CHANGELOG.
+
+### Publier une version
+
+À chaque push, GitHub Actions lance les tests sur un Windows neuf ; sur `main`, il construit aussi
+l'exécutable et vérifie qu'il démarre. Pour publier une version :
+
+1. mettre le même numéro dans `pyproject.toml` et `src/network_manager/__init__.py`, puis lancer `uv lock` ;
+2. renommer la section « Non publié » du `CHANGELOG.md` en `## [0.2.3] — AAAA-MM-JJ` ;
+3. commiter et pousser, puis pousser le tag :
+
+```powershell
+git tag -a v0.2.3 -m "Network Manager 0.2.3"
+git push origin v0.2.3
+```
+
+La Release est alors créée avec son archive, son empreinte SHA-256 et les notes du CHANGELOG.
+Rien n'est publié si un test échoue, si l'exécutable ne démarre pas ou si les numéros diffèrent.
 
 ## Évolutions envisagées
 

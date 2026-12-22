@@ -11,6 +11,10 @@ version suivent le [versionnage sémantique](https://semver.org/lang/fr/) : `MAJ
   chevauchent plus quand la fenêtre est moins large qu'environ 1 500 pixels.
 - Cartographie : la légende passe à la ligne au lieu d'être coupée dans une fenêtre étroite.
 
+### Projet
+
+- Tests, construction et essai de l'exécutable, et publication des Releases avec GitHub Actions.
+
 ## [0.2.2] — 2026-12-07
 
 ### Ajouts
