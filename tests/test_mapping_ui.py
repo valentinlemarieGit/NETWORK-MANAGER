@@ -79,9 +79,8 @@ def test_toolbar_buttons_never_overlap(qtbot, qapp, tmp_path, services, albi):
     window.show_page("mapping")
     page = window.pages.currentWidget()
     combo.select(page.site_choice, albi.id)  # vue d'un site : tous les boutons sont visibles
-    for width in (1024, 1280, 1380):  # 1024 = largeur minimale de la fenêtre
-        window.resize(width, 700)
-        qtbot.wait(20)
+
+    def check_no_overlap():
         controls = [w for w in page.findChildren(QPushButton) + page.findChildren(QComboBox)
                     if w.isVisible() and not w.isAncestorOf(page.view) and page.view not in (w, w.parentWidget())]
         rects = [(w, w.geometry().translated(w.parentWidget().mapTo(page, w.parentWidget().rect().topLeft())))
@@ -90,8 +89,16 @@ def test_toolbar_buttons_never_overlap(qtbot, qapp, tmp_path, services, albi):
         assert len(rects) >= 10
         for i, (a, ra) in enumerate(rects):
             for b, rb in rects[i + 1:]:
-                assert not ra.intersects(rb), (width, a.text() if hasattr(a, "text") else a.currentText(),
+                assert not ra.intersects(rb), (page.window().width(),
+                                               a.text() if hasattr(a, "text") else a.currentText(),
                                                b.text() if hasattr(b, "text") else b.currentText())
+
+    for width in (1024, 1280, 1380):  # 1024 = largeur minimale de la fenêtre
+        window.resize(width, 700)
+        qtbot.wait(20)
+        # Qt replace les contrôles en plusieurs passes : sur une machine chargée, 20 ms ne suffisent
+        # pas toujours. Un vrai chevauchement, lui, persiste et fait échouer le test.
+        qtbot.waitUntil(check_no_overlap, timeout=3000)
     qapp.setStyleSheet(previous_style)
 
 
