@@ -60,3 +60,47 @@ def test_zoom_limits(qtbot, services, albi):
     for _ in range(30):
         page.view.zoom_by(1.2)
     assert page.view.zoom_level() <= 2.5
+
+
+def test_toolbar_buttons_never_overlap(qtbot, qapp, tmp_path, services, albi):
+    """Régression : sur une seule ligne, les listes et les boutons se chevauchaient sous ~1 500 px.
+    Mesuré avec le thème de l'application : ses polices et ses marges fixent la taille des boutons."""
+    from PySide6.QtWidgets import QComboBox, QPushButton
+
+    from network_manager.ui import theme
+    from network_manager.ui.main_window import MainWindow
+
+    previous_style = qapp.styleSheet()
+    theme.apply(qapp)
+
+    window = MainWindow(tmp_path / "test.db", services)
+    qtbot.addWidget(window)
+    window.show()
+    window.show_page("mapping")
+    page = window.pages.currentWidget()
+    combo.select(page.site_choice, albi.id)  # vue d'un site : tous les boutons sont visibles
+    for width in (1024, 1280, 1380):  # 1024 = largeur minimale de la fenêtre
+        window.resize(width, 700)
+        qtbot.wait(20)
+        controls = [w for w in page.findChildren(QPushButton) + page.findChildren(QComboBox)
+                    if w.isVisible() and not w.isAncestorOf(page.view) and page.view not in (w, w.parentWidget())]
+        rects = [(w, w.geometry().translated(w.parentWidget().mapTo(page, w.parentWidget().rect().topLeft())))
+                 for w in controls if w.parentWidget() is not None]
+        rects = [(w, r) for w, r in rects if r.bottom() < page.view.mapTo(page, page.view.rect().topLeft()).y()]
+        assert len(rects) >= 10
+        for i, (a, ra) in enumerate(rects):
+            for b, rb in rects[i + 1:]:
+                assert not ra.intersects(rb), (width, a.text() if hasattr(a, "text") else a.currentText(),
+                                               b.text() if hasattr(b, "text") else b.currentText())
+    qapp.setStyleSheet(previous_style)
+
+
+def test_legend_wraps_instead_of_being_cut(qtbot, services, albi):
+    page = MappingPage(services)
+    qtbot.addWidget(page)
+    page.resize(700, 600)
+    page.show()
+    qtbot.wait(20)
+    assert page.legend.wordWrap()
+    assert page.legend.height() >= page.legend.heightForWidth(page.legend.width())  # rien n'est rogné
+    assert "câble&nbsp;détecté" in page.legend.text()

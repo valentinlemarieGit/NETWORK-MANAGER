@@ -163,7 +163,7 @@ Deux fichiers distincts, chacun avec son modèle téléchargeable, depuis la pag
 | Réseau | `ctypes` + API Windows `SendARP`, `psutil` | Scan ARP sans privilèges ni pilote de capture |
 | SNMP | pysnmp (v2c, lecture seule) | Lecture standard de la table LLDP-MIB, quel que soit le constructeur |
 | PDF | `QPdfWriter`, `QTextDocument` (Qt) | Export vectoriel sans dépendance supplémentaire |
-| Tests | pytest, pytest-qt | 277 tests : règles métier, base, interface, vrai agent SNMP local |
+| Tests | pytest, pytest-qt | 279 tests : règles métier, base, interface, vrai agent SNMP local |
 | Distribution | uv, PyInstaller | Environnement reproductible (`uv.lock`), exécutable autonome |
 
 ### Organisation en couches
@@ -290,7 +290,7 @@ par sa MAC, son adresse d'administration ou son nom. Un voisin inconnu est signa
 ## Développement
 
 ```powershell
-uv run pytest             # 277 tests (réseau et SNMP simulés ; un agent SNMP local sur 127.0.0.1)
+uv run pytest             # 279 tests (réseau et SNMP simulés ; un agent SNMP local sur 127.0.0.1)
 uv run network-manager    # lancer l'application
 .\build.ps1               # construire dist\NetworkManager-<version>-windows.zip
 ```

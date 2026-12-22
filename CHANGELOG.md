@@ -3,6 +3,14 @@
 Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et les numéros de
 version suivent le [versionnage sémantique](https://semver.org/lang/fr/) : `MAJEUR.MINEUR.CORRECTIF`.
 
+## [Non publié]
+
+### Corrections
+
+- Cartographie : la barre d'outils est répartie sur deux lignes ; listes et boutons ne se
+  chevauchent plus quand la fenêtre est moins large qu'environ 1 500 pixels.
+- Cartographie : la légende passe à la ligne au lieu d'être coupée dans une fenêtre étroite.
+
 ## [0.2.2] — 2026-12-07
 
 ### Ajouts

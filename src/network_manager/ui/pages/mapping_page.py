@@ -18,6 +18,7 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QPushButton,
+    QSizePolicy,
     QVBoxLayout,
     QWidget,
 )
@@ -43,10 +44,16 @@ class MappingPage(QWidget):
         self._services = services
 
         self.site_choice = QComboBox()
-        self.site_choice.setMinimumWidth(220)
         self.type_choice = QComboBox()
-        self.type_choice.setMinimumWidth(180)
         combo.fill(self.type_choice, [("Tous les types", None)] + [(t.label, t) for t in EquipmentType])
+        # Les listes prennent leur largeur idéale quand il y a la place, et rétrécissent en
+        # abrégeant leur texte (« ALB – Site… ») quand la fenêtre est étroite ou les polices
+        # agrandies : les boutons voisins ne sont jamais recouverts.
+        for choice in (self.site_choice, self.type_choice):
+            choice.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToContents)  # largeur idéale
+            choice.setMinimumWidth(110)  # minimum explicite : la liste peut descendre jusque-là
+            choice.setMaximumWidth(300)
+            choice.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
 
         # Boutons « Réseaux / VLAN » : un seul actif à la fois (QButtonGroup exclusif).
         self.by_network = QPushButton("Par réseau", objectName="segment", checkable=True, checked=True)
@@ -66,22 +73,31 @@ class MappingPage(QWidget):
         zoom_in.setToolTip("Zoomer (ou molette)")
         fit.setToolTip("Afficher toute la carte")
 
-        toolbar = QHBoxLayout()
-        toolbar.addWidget(self.back_button)
-        toolbar.addWidget(self.site_choice)
-        toolbar.addSpacing(12)
-        toolbar.addWidget(self.by_network)
-        toolbar.addWidget(self.by_vlan)
-        toolbar.addWidget(self.type_choice)
-        toolbar.addWidget(self.lldp_button)
-        toolbar.addStretch()
-        toolbar.addWidget(zoom_out)
-        toolbar.addWidget(zoom_in)
-        toolbar.addWidget(fit)
         export = QPushButton("Exporter en PDF")
         export.setToolTip("Enregistrer la carte affichée dans un fichier PDF (A4 paysage)")
         export.clicked.connect(lambda: self.export_pdf())
-        toolbar.addWidget(export)
+
+        # Deux lignes : sur une seule, les boutons se chevauchaient dès que la fenêtre était
+        # moins large qu'environ 1 500 pixels. Ligne 1 : ce que l'on affiche ; ligne 2 : les actions.
+        display = QHBoxLayout()
+        display.addWidget(self.back_button)
+        display.addWidget(self.site_choice)
+        display.addSpacing(12)
+        display.addWidget(self.by_network)
+        display.addWidget(self.by_vlan)
+        display.addSpacing(12)
+        display.addWidget(self.type_choice)
+        display.addStretch()
+        actions = QHBoxLayout()
+        actions.addWidget(self.lldp_button)
+        actions.addWidget(export)
+        actions.addStretch()
+        for button in (zoom_out, zoom_in, fit):
+            actions.addWidget(button)
+        toolbar = QVBoxLayout()
+        toolbar.setSpacing(8)
+        toolbar.addLayout(display)
+        toolbar.addLayout(actions)
 
         self.view = MapView()
         self.info = QLabel(objectName="muted")
@@ -93,7 +109,7 @@ class MappingPage(QWidget):
         card_layout.setSpacing(10)
         card_layout.addLayout(toolbar)
         card_layout.addWidget(self.view, stretch=1)
-        card_layout.addLayout(self._legend())
+        card_layout.addWidget(self._legend())
         card_layout.addWidget(self.info)
 
         layout = QVBoxLayout(self)
@@ -110,17 +126,16 @@ class MappingPage(QWidget):
 
     # ------------------------------------------------------------------ affichage
 
-    def _legend(self) -> QHBoxLayout:
-        legend = QHBoxLayout()
-        legend.setSpacing(16)
-        for status in EquipmentStatus:
-            legend.addWidget(QLabel(f'<span style="color:{status_color(status)}">●</span> {status.label}',
-                                    objectName="muted"))
-        legend.addWidget(QLabel("⇄ présent dans plusieurs réseaux", objectName="muted"))
-        legend.addWidget(QLabel(f'<span style="color:{theme.ACCENT}">━</span> câble détecté (LLDP)',
-                                objectName="muted"))
-        legend.addStretch()
-        return legend
+    def _legend(self) -> QLabel:
+        """Un seul texte qui passe à la ligne si la fenêtre est étroite (au lieu d'être coupé).
+        Les espaces insécables gardent chaque entrée (pastille + libellé) d'un seul tenant."""
+        entries = [f'<span style="color:{status_color(status)}">●</span>&nbsp;{status.label}'
+                   for status in EquipmentStatus]
+        entries.append("⇄&nbsp;présent&nbsp;dans&nbsp;plusieurs&nbsp;réseaux")
+        entries.append(f'<span style="color:{theme.ACCENT}">━</span>&nbsp;câble&nbsp;détecté&nbsp;(LLDP)')
+        self.legend = QLabel(" &nbsp; &nbsp; ".join(entries), objectName="muted")
+        self.legend.setWordWrap(True)
+        return self.legend
 
     def showEvent(self, event) -> None:  # noqa: N802
         """Les données ont pu changer ailleurs : on recharge à chaque affichage de la page."""
